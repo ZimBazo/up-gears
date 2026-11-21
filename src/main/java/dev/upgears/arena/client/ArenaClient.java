@@ -68,16 +68,18 @@ public final class ArenaClient {
     /** Top and bottom padding are the same, so the content block sits optically centred. */
     private static final int SCOREBOARD_TOP_PADDING = 10;
     private static final int SCOREBOARD_BOTTOM_PADDING = 10;
-    /** Every vertical gap inside the header block (title, column header, rule) is this size. */
+    /** Gap between two header lines (column header -> rule, rule -> first row). */
     private static final int SCOREBOARD_GAP = 4;
+    /** The team title needs more air than the rest: 8 px instead of 4 before the column header. */
+    private static final int SCOREBOARD_TITLE_GAP = 8;
     /** Highlight bleed of a row past its column, so the strip does not touch the text. */
     private static final int SCOREBOARD_ROW_BLEED = 6;
     /**
      * Distance from the panel's top edge to the first row highlight: top padding + title line + gap +
      * column header line + gap + rule + gap.
      */
-    private static final int SCOREBOARD_HEADER_HEIGHT = SCOREBOARD_TOP_PADDING + TEXT_GLYPH_HEIGHT + SCOREBOARD_GAP
-            + TEXT_GLYPH_HEIGHT + SCOREBOARD_GAP + 1 + SCOREBOARD_GAP;
+    private static final int SCOREBOARD_HEADER_HEIGHT = SCOREBOARD_TOP_PADDING + TEXT_GLYPH_HEIGHT
+            + SCOREBOARD_TITLE_GAP + TEXT_GLYPH_HEIGHT + SCOREBOARD_GAP + 1 + SCOREBOARD_GAP;
     private static final int SCOREBOARD_COLUMN_GAP = 16;
     /** Clearance between the scaled HUD strip above and the Tab board or its results banner. */
     private static final int SCOREBOARD_HUD_GAP = 6;
@@ -884,13 +886,12 @@ public final class ArenaClient {
         int titleY = boardTop + SCOREBOARD_TOP_PADDING;
         String title = Component.translatable(
                 blue ? "upgearsarena.hud.scoreboard.blue" : "upgearsarena.hud.scoreboard.red").getString();
-        // Accent bar is exactly as tall as the title line and 4 px clear of it.
-        HudPanel.accentBar(graphics, x, titleY, TEXT_GLYPH_HEIGHT, 3, color);
-        graphics.drawString(minecraft.font, title, x + 7, titleY, color, true);
+        // No accent bar: the title colour already identifies the team, and the bar only ate into the text box.
+        graphics.drawString(minecraft.font, title, x, titleY, color, true);
 
         String playersHeader = Component.translatable("upgearsarena.hud.scoreboard.players").getString();
         String statsHeader = Component.translatable("upgearsarena.hud.scoreboard.stats").getString();
-        int headerY = titleY + TEXT_GLYPH_HEIGHT + SCOREBOARD_GAP;
+        int headerY = titleY + TEXT_GLYPH_HEIGHT + SCOREBOARD_TITLE_GAP;
         graphics.drawString(minecraft.font, playersHeader, x, headerY, HudPalette.DIM, false);
         graphics.drawString(minecraft.font, statsHeader, x + width - minecraft.font.width(statsHeader), headerY,
                 HudPalette.DIM, false);
@@ -905,20 +906,25 @@ public final class ArenaClient {
             ArenaPayloads.TeamPlayer player = players.get(index);
             boolean local = minecraft.player != null && minecraft.player.getUUID().equals(player.id());
             if (local) {
+                // A flat highlight only: the vertical team bar next to the name duplicated the team colour.
                 HudPanel.fill(graphics, x - SCOREBOARD_ROW_BLEED, highlightY, width + 2 * SCOREBOARD_ROW_BLEED,
                         SCOREBOARD_ROW_HEIGHT, HudPalette.SELF_ROW);
-                HudPanel.accentBar(graphics, x - SCOREBOARD_ROW_BLEED, highlightY, SCOREBOARD_ROW_HEIGHT, 2, color);
             } else if (alternate) {
                 HudPanel.fill(graphics, x - SCOREBOARD_ROW_BLEED, highlightY, width + 2 * SCOREBOARD_ROW_BLEED,
                         SCOREBOARD_ROW_HEIGHT, HudPalette.alpha(0xFFFFFF, 0.035F));
             }
             int rowY = highlightY + 2;
-            graphics.drawString(minecraft.font, player.name(), x, rowY, color, true);
             String stats = player.kills() + " / " + player.deaths() + " / " + player.assists();
+            boolean isMvp = mvp != null && mvp.id().equals(player.id());
+            String badge = isMvp ? Component.translatable("upgearsarena.hud.scoreboard.mvp").getString() : "";
+            // Names are truncated to the space the stats and the MVP badge leave, so nothing can overlap.
+            int nameWidth = width - minecraft.font.width(stats) - 6
+                    - (isMvp ? minecraft.font.width(badge) + 6 : 0);
+            graphics.drawString(minecraft.font, fitText(minecraft.font, player.name(), nameWidth), x, rowY,
+                    color, true);
             int statsX = x + width - minecraft.font.width(stats);
-            if (mvp != null && mvp.id().equals(player.id())) {
+            if (isMvp) {
                 // Badge sits in the free middle of the row, so the K/D/A column stays aligned for everyone.
-                String badge = Component.translatable("upgearsarena.hud.scoreboard.mvp").getString();
                 graphics.drawString(minecraft.font, badge, statsX - 6 - minecraft.font.width(badge), rowY,
                         HudPalette.GOOD, false);
             }
@@ -949,6 +955,15 @@ public final class ArenaClient {
         graphics.drawString(minecraft.font, colon, x, y, HudPalette.MUTED, false);
         x += minecraft.font.width(colon) + gap;
         graphics.drawString(minecraft.font, red, x, y, HudPalette.RED, true);
+    }
+
+    /** Truncates with an ellipsis so a long name cannot run into the stats column. */
+    private static String fitText(net.minecraft.client.gui.Font font, String text, int maxWidth) {
+        if (maxWidth <= 0) return "";
+        if (font.width(text) <= maxWidth) return text;
+        String ellipsis = "...";
+        int limit = Math.max(0, maxWidth - font.width(ellipsis));
+        return font.plainSubstrByWidth(text, limit) + ellipsis;
     }
 
     /** Player with the most kills, or null when nobody scored yet. */
