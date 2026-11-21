@@ -36,8 +36,8 @@ public final class ArenaClient {
     private static final int FEED_MARGIN_TOP = 5;
     /** One row must fit a 16x16 item icon, which is why it is taller than a text line. */
     private static final int FEED_ROW_HEIGHT = 18;
-    /** Symmetric plate padding of one kill feed row: 6 px left and 6 px right of the content. */
-    private static final int FEED_PLATE_PADDING = 6;
+    /** Symmetric plate padding of one kill feed row: 8 px left and 8 px right of the content. */
+    private static final int FEED_PLATE_PADDING = 8;
     /** Gap between two kill feed segments; wider than a space so wide silhouettes do not merge with names. */
     private static final int FEED_WORD_GAP = 6;
     /**
@@ -47,25 +47,23 @@ public final class ArenaClient {
      */
     private static final int TEXT_GLYPH_HEIGHT = 8;
     /**
-     * Score strip geometry. The strip holds one row of content only: two 58 px team blocks pitched about the
-     * centre, a 2 px team bar under each block, and a hairline outline. Every other coordinate in
-     * {@link #renderMatchHudPanel} is derived from these five numbers.
+     * Score strip geometry. The strip is one row of content only - two team blocks and the clock - on a
+     * hairline-outlined dark fill. It deliberately carries no colour bars and no team labels: the numbers
+     * themselves are tinted in the team colours. Every other coordinate in {@link #renderMatchHudPanel} is
+     * derived from these numbers.
      */
-    private static final int SCORE_PANEL_WIDTH = 180;
-    private static final int SCORE_PANEL_HEIGHT = 28;
+    private static final int SCORE_PANEL_WIDTH = 160;
+    private static final int SCORE_PANEL_HEIGHT = 22;
     private static final int SCORE_PANEL_TOP = 6;
     private static final int SCORE_PANEL_PADDING = 6;
-    private static final int SCORE_BLOCK_WIDTH = 58;
+    private static final int SCORE_BLOCK_WIDTH = 48;
     /** One shared type scale for the kill counts and the clock, so the row reads as a single line. */
     private static final float SCORE_TYPE_SCALE = 1.25F;
-    /** Top of the 8 px glyph box at {@link #SCORE_TYPE_SCALE}: 10 px tall, rows 7..16 of the strip. */
-    private static final int SCORE_TYPE_TOP = 7;
-    /** Team colour bar under each block: rows 20..21, i.e. 5 px above the bottom hairline row 27. */
-    private static final int SCORE_BAR_TOP = 20;
-    private static final int SCORE_BAR_HEIGHT = 2;
-    /** Vertical rules between the blocks: rows 5..19, ending 1 px above the bars. */
-    private static final int SCORE_DIVIDER_TOP = 5;
-    private static final int SCORE_DIVIDER_HEIGHT = 15;
+    /** Vertical centring inside the strip: (22 - 10) / 2 = 6, so the glyph occupies rows 6..15. */
+    private static final int SCORE_TYPE_TOP = (SCORE_PANEL_HEIGHT - Math.round(8 * SCORE_TYPE_SCALE)) / 2;
+    /** Vertical rules between the blocks: 4 px below the top hairline, 14 px tall. */
+    private static final int SCORE_DIVIDER_TOP = 4;
+    private static final int SCORE_DIVIDER_HEIGHT = 14;
     private static final int SCOREBOARD_MAX_WIDTH = 560;
     private static final int SCOREBOARD_TOP = 44;
     private static final int SCOREBOARD_ROW_HEIGHT = 12;
@@ -470,12 +468,6 @@ public final class ArenaClient {
         int timerColor = seconds <= 10 ? blinkColor() : seconds <= 30 ? HudPalette.WARN : HudPalette.TEXT;
         drawScaledCentered(graphics, minecraft.font, time, x + SCORE_PANEL_WIDTH / 2, y + SCORE_TYPE_TOP,
                 SCORE_TYPE_SCALE, timerColor);
-
-        int barY = y + SCORE_BAR_TOP;
-        HudPanel.fill(graphics, x + SCORE_PANEL_PADDING, barY, SCORE_BLOCK_WIDTH, SCORE_BAR_HEIGHT,
-                HudPalette.alpha(HudPalette.BLUE, 0.85F));
-        HudPanel.fill(graphics, rightBlockX, barY, SCORE_BLOCK_WIDTH, SCORE_BAR_HEIGHT,
-                HudPalette.alpha(HudPalette.RED, 0.85F));
         HudPanel.resetShaderColor();
     }
 
@@ -580,16 +572,13 @@ public final class ArenaClient {
             total += segment.kind() == KillFeedState.SegmentKind.WEAPON && drawIcon
                     ? icon.width() : minecraft.font.width(feedLabel(segment, drawIcon));
         }
-        // The plate is padded symmetrically, so its right edge lands exactly on the configured margin.
-        int x = right - FEED_PLATE_PADDING - total;
-        // A translucent plate keeps the line readable over bright terrain, with a 2px bar in the
-        // killer's team colour as the fastest read of who got the kill.
-        int plateX = x - FEED_PLATE_PADDING;
+        // A translucent plate keeps the line readable over bright terrain. Its padding is symmetric and its
+        // right edge lands exactly on the configured margin, so the feed never touches the screen edge.
+        int plateX = right - FEED_PLATE_PADDING - total - FEED_PLATE_PADDING;
+        int x = plateX + FEED_PLATE_PADDING;
         int plateWidth = total + 2 * FEED_PLATE_PADDING;
         HudPanel.fill(graphics, plateX, y + 1, plateWidth, FEED_ROW_HEIGHT - 2,
                 HudPalette.alpha(HudPalette.PANEL, alpha * 0.82F));
-        HudPanel.accentBar(graphics, plateX, y + 1, FEED_ROW_HEIGHT - 2, 2,
-                HudPalette.alpha(teamAccent(entry.killerTeam()), alpha * 0.9F));
         for (int index = 0; index < segments.size(); index++) {
             KillFeedState.Segment segment = segments.get(index);
             if (index > 0) x += gap;
@@ -610,13 +599,6 @@ public final class ArenaClient {
                 x += minecraft.font.width(text);
             }
         }
-    }
-
-    /** Bar colour beside a kill feed line: the killer's team, muted when the team is unknown. */
-    private static int teamAccent(int team) {
-        if (team == ArenaPayloads.KillFeedEntry.TEAM_BLUE) return HudPalette.BLUE;
-        if (team == ArenaPayloads.KillFeedEntry.TEAM_RED) return HudPalette.RED;
-        return HudPalette.MUTED;
     }
 
     /** Weapon names are bracketed only when no icon could be drawn for them. */
