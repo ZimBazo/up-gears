@@ -3,7 +3,6 @@ package dev.upgears.arena.client.ui;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorBorderTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
@@ -43,10 +42,10 @@ public final class LoadoutPanel {
     private static final ResourceLocation MISSING_TEXTURE =
             ResourceLocation.fromNamespaceAndPath("minecraft", "missingno");
 
-    private static final int ICON_WIDTH = 60;
-    private static final int ICON_HEIGHT = 20;
-    private static final int CARD_WIDTH = 148;
-    private static final int CARD_HEIGHT = 44;
+    private static final int ICON_WIDTH = 116;
+    private static final int ICON_HEIGHT = 24;
+    private static final int CARD_WIDTH = 124;
+    private static final int CARD_HEIGHT = 56;
 
     /** Fade-in duration of the whole panel, in milliseconds. Short enough to never delay a pick. */
     private static final long FADE_IN_MS = 180L;
@@ -54,9 +53,11 @@ public final class LoadoutPanel {
     private static final float SLIDE_DISTANCE = 10.0F;
 
     private static final int BACKDROP_RGB = 0x080C14;
-    private static final int BACKDROP_ALPHA = 0xC8;
+    private static final int BACKDROP_ALPHA = 0xD8;
     private static final int PANEL_RGB = 0x0E1622;
     private static final int PANEL_ALPHA = 0xF0;
+    private static final int TEXT_COLOR = 0xFFF2F6FC;
+    private static final int MUTED_COLOR = 0xFF9FB2C8;
     private static final int PICKED_BORDER = 0xFF4FD48A;
     private static final int PICKED_BORDER_FILL = 0x004FD48A;
 
@@ -80,7 +81,8 @@ public final class LoadoutPanel {
     private final Map<String, Button> tabButtons = new HashMap<>();
     private final List<UIElement> cardElements = new ArrayList<>();
     private final Map<String, UIElement> cardById = new HashMap<>();
-    private final Map<String, IGuiTexture> iconCache = new HashMap<>();
+    private final Map<String, GunIconElement> iconElements = new HashMap<>();
+    private final Map<String, ResourceLocation> iconCache = new HashMap<>();
     private int lastCursor = -1;
     private boolean openFlag;
     private long openedAt;
@@ -96,10 +98,12 @@ public final class LoadoutPanel {
         TextElement title = new TextElement();
         title.setText(Component.translatable("upgearsarena.loadout.title"));
         title.addClass("arena-title");
+        title.textStyle(style -> style.textColor(TEXT_COLOR).fontSize(14.0F).textShadow(true));
         title.layout(layout -> layout.flexGrow(1.0F).height(16.0F));
 
         countdown = new TextElement();
         countdown.addClass("arena-timer");
+        countdown.textStyle(style -> style.textColor(MUTED_COLOR).fontSize(10.0F));
         countdown.layout(layout -> layout.height(16.0F));
 
         UIElement header = new UIElement();
@@ -123,15 +127,21 @@ public final class LoadoutPanel {
 
         scroller = new ScrollerView();
         scroller.layout(layout -> layout.widthPercent(100.0F).flexGrow(1.0F));
+        // The framework's theme paints scroller containers (.__scroller_scroll_container__), which showed
+        // up as a grey slab behind the cards. The panel behind it must show through instead.
+        scroller.style(style -> style.background(IGuiTexture.EMPTY));
+        scroller.viewPort(view -> view.style(style -> style.background(IGuiTexture.EMPTY)));
+        scroller.viewContainer(view -> view.style(style -> style.background(IGuiTexture.EMPTY)));
         scroller.addScrollViewChild(cardGrid);
 
         footer = new TextElement();
         footer.addClass("arena-footer");
+        footer.textStyle(style -> style.textColor(MUTED_COLOR).fontSize(9.0F));
         footer.layout(layout -> layout.widthPercent(100.0F).height(12.0F));
 
         panel = new UIElement();
         panel.addClass("arena-panel");
-        panel.layout(layout -> layout.widthPercent(88.0F).heightPercent(88.0F).paddingAll(10.0F)
+        panel.layout(layout -> layout.widthPercent(96.0F).heightPercent(74.0F).paddingAll(8.0F)
                 .flexDirection(dev.vfyjxf.taffy.style.FlexDirection.COLUMN).gapRow(6.0F));
         panel.style(style -> style.background(panelTexture));
         panel.addChildren(header, tabBar, scroller, footer);
@@ -280,6 +290,7 @@ public final class LoadoutPanel {
             Button button = new Button();
             button.setText(tabLabel(tab));
             button.addClass("arena-tab");
+            button.textStyle(style -> style.textColor(TEXT_COLOR).fontSize(10.0F));
             button.layout(layout -> layout.height(16.0F));
             button.setOnClick(event -> session.showTab(tab));
             tabButtons.put(tab, button);
@@ -318,35 +329,40 @@ public final class LoadoutPanel {
         cardGrid.clearAllChildren();
         cardElements.clear();
         cardById.clear();
+        iconElements.clear();
         hoveredId = "";
         lastCursor = -1;
         renderedCardState = "";
     }
 
     private UIElement buildCard(LoadoutSession.Item item) {
-        UIElement icon = new UIElement();
+        ResourceLocation iconTexture = iconTexture(item.id());
+        GunIconElement icon = new GunIconElement(iconTexture);
         icon.layout(layout -> layout.width(ICON_WIDTH).height(ICON_HEIGHT));
-        IGuiTexture texture = icon(item.id());
-        if (texture != null) icon.style(style -> style.background(texture));
+        iconElements.put(item.id(), icon);
 
         TextElement name = new TextElement();
         name.setText(Component.translatable(item.nameKey()));
         name.addClass("arena-card-name");
+        name.textStyle(style -> style.textColor(TEXT_COLOR).fontSize(9.0F));
 
         TextElement meta = new TextElement();
         meta.setText(metaText(item));
         meta.addClass("arena-card-meta");
+        meta.textStyle(style -> style.textColor(MUTED_COLOR).fontSize(8.0F));
 
+        // Vertical card: silhouette on top, name and calibre under it. Long gun names stay readable
+        // because the text gets the full card width instead of the strip left over next to the sprite.
         UIElement details = new UIElement();
-        details.layout(layout -> layout.flexGrow(1.0F)
+        details.layout(layout -> layout.widthPercent(100.0F)
                 .flexDirection(dev.vfyjxf.taffy.style.FlexDirection.COLUMN).gapRow(1.0F));
         details.addChildren(name, meta);
 
         UIElement card = new UIElement();
         card.addClass("arena-card");
         card.layout(layout -> layout.width(CARD_WIDTH).height(CARD_HEIGHT).paddingAll(4.0F)
-                .flexDirection(dev.vfyjxf.taffy.style.FlexDirection.ROW)
-                .alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER).gapColumn(5.0F));
+                .flexDirection(dev.vfyjxf.taffy.style.FlexDirection.COLUMN)
+                .alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER).gapRow(2.0F));
         card.addChildren(icon, details);
         card.addEventListener(UIEvents.CLICK, event -> onPick.accept(item.id()));
         // Hover is a class, not an inline colour, so the picked/cursor rules keep winning.
@@ -407,18 +423,19 @@ public final class LoadoutPanel {
     }
 
     /** TaCZ HUD silhouette for a gun, cached per gun id; falls back to its slot texture. */
-    private IGuiTexture icon(String gunId) {
+    /** TaCZ HUD silhouette for a gun, cached per gun id; falls back to its slot texture. */
+    private ResourceLocation iconTexture(String gunId) {
         if (iconCache.containsKey(gunId)) return iconCache.get(gunId);
-        IGuiTexture texture = null;
+        ResourceLocation texture = null;
         ResourceLocation id = ResourceLocation.tryParse(gunId);
         GunDisplayInstance display = id == null ? null
                 : TimelessAPI.getClientGunIndex(id).map(ClientGunIndex::getDefaultDisplay).orElse(null);
         if (display != null) {
             ResourceLocation hud = display.getHUDTexture();
             if (hud != null && !MISSING_TEXTURE.equals(hud)) {
-                texture = SpriteTexture.of(hud);
+                texture = hud;
             } else if (display.getSlotTexture() != null && !MISSING_TEXTURE.equals(display.getSlotTexture())) {
-                texture = SpriteTexture.of(display.getSlotTexture());
+                texture = display.getSlotTexture();
             }
         }
         iconCache.put(gunId, texture);
@@ -428,6 +445,8 @@ public final class LoadoutPanel {
     /** Clears caches that must not survive a resource reload or reconnect. */
     public void invalidate() {
         iconCache.clear();
+        iconElements.clear();
+        GunIconElement.invalidate();
         renderedTab = "";
         renderedTabs = "";
         renderedCardState = "";
