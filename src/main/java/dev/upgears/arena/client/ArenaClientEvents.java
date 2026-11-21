@@ -49,7 +49,7 @@ public final class ArenaClientEvents {
                 ArenaClient.setScoreboardState(new dev.upgears.arena.network.ArenaPayloads.ScoreboardState(false, false, List.of(), List.of()));
                 ArenaClient.setMarkerPositions(new dev.upgears.arena.network.ArenaPayloads.MarkerPositions("", List.of(), List.of()));
                 ArenaClient.clearKillFeed();
-                dev.upgears.arena.client.ui.LoadoutHudLayer.invalidateIcons();
+                dev.upgears.arena.client.ui.LoadoutScreen.invalidateIcons();
             }
             return;
         }

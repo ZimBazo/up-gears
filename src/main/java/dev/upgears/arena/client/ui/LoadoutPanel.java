@@ -34,7 +34,7 @@ import java.util.function.Consumer;
  * are set from code.</p>
  */
 public final class LoadoutPanel {
-    /** Stylesheet attached by {@link LoadoutHudLayer}; kept here so the path lives with the tree. */
+    /** Stylesheet attached by {@link LoadoutScreen}; kept here so the path lives with the tree. */
     public static final ResourceLocation STYLESHEET =
             ResourceLocation.fromNamespaceAndPath("upgearsarena", "lss/loadout");
 
@@ -46,6 +46,9 @@ public final class LoadoutPanel {
     private static final int ICON_HEIGHT = 24;
     private static final int CARD_WIDTH = 124;
     private static final int CARD_HEIGHT = 56;
+    /** Line heights, given explicitly: without them the two text lines draw on top of each other. */
+    private static final int NAME_HEIGHT = 10;
+    private static final int META_HEIGHT = 9;
 
     /** Fade-in duration of the whole panel, in milliseconds. Short enough to never delay a pick. */
     private static final long FADE_IN_MS = 180L;
@@ -141,7 +144,7 @@ public final class LoadoutPanel {
 
         panel = new UIElement();
         panel.addClass("arena-panel");
-        panel.layout(layout -> layout.widthPercent(96.0F).heightPercent(74.0F).paddingAll(8.0F)
+        panel.layout(layout -> layout.widthPercent(96.0F).heightPercent(70.0F).paddingAll(8.0F)
                 .flexDirection(dev.vfyjxf.taffy.style.FlexDirection.COLUMN).gapRow(6.0F));
         panel.style(style -> style.background(panelTexture));
         panel.addChildren(header, tabBar, scroller, footer);
@@ -342,14 +345,16 @@ public final class LoadoutPanel {
         iconElements.put(item.id(), icon);
 
         TextElement name = new TextElement();
-        name.setText(Component.translatable(item.nameKey()));
+        name.setText(fit(Component.translatable(item.nameKey()), CARD_WIDTH - 8));
         name.addClass("arena-card-name");
         name.textStyle(style -> style.textColor(TEXT_COLOR).fontSize(9.0F));
+        name.layout(layout -> layout.widthPercent(100.0F).height(NAME_HEIGHT));
 
         TextElement meta = new TextElement();
-        meta.setText(metaText(item));
+        meta.setText(fit(metaText(item), CARD_WIDTH - 8));
         meta.addClass("arena-card-meta");
         meta.textStyle(style -> style.textColor(MUTED_COLOR).fontSize(8.0F));
+        meta.layout(layout -> layout.widthPercent(100.0F).height(META_HEIGHT));
 
         // Vertical card: silhouette on top, name and calibre under it. Long gun names stay readable
         // because the text gets the full card width instead of the strip left over next to the sprite.
@@ -388,6 +393,20 @@ public final class LoadoutPanel {
         }
         return result;
     }
+
+    /**
+     * Shortens a label to the card width. Without this a long gun or calibre name runs past the card and
+     * over its neighbour, which is what made the grid unreadable.
+     */
+    private static Component fit(Component component, int maxWidth) {
+        net.minecraft.client.gui.Font font = net.minecraft.client.Minecraft.getInstance().font;
+        if (font == null || font.width(component) <= maxWidth) return component;
+        String text = component.getString();
+        int limit = Math.max(0, maxWidth - font.width(ELLIPSIS));
+        return Component.literal(font.plainSubstrByWidth(text, limit) + ELLIPSIS);
+    }
+
+    private static final String ELLIPSIS = "...";
 
     private void updateCardStates(LoadoutSession session) {
         String state = session.selectedId() + '|' + session.cursor() + '|' + hoveredId;

@@ -24,6 +24,9 @@ final class GunIconElement extends UIElement {
 
     private final ResourceLocation texture;
     private final SpriteTexture probe;
+    /** Image size is resolved once per card; asking the texture manager every frame is wasted work. */
+    private int imageWidth;
+    private int imageHeight;
 
     GunIconElement(ResourceLocation texture) {
         this.texture = texture;
@@ -36,10 +39,14 @@ final class GunIconElement extends UIElement {
         float boxWidth = getSizeWidth();
         float boxHeight = getSizeHeight();
         if (boxWidth <= 1.0F || boxHeight <= 1.0F) return;
-        // LDLib2 resolves the image size from the loaded texture; ask it instead of guessing.
-        Size image = probe.getImageSize();
-        int textureWidth = image == null ? 0 : image.getWidth();
-        int textureHeight = image == null ? 0 : image.getHeight();
+        // LDLib2 resolves the image size from the loaded texture; ask it once instead of guessing.
+        if (imageWidth <= 0 || imageHeight <= 0) {
+            Size image = probe.getImageSize();
+            imageWidth = image == null ? 0 : image.getWidth();
+            imageHeight = image == null ? 0 : image.getHeight();
+        }
+        int textureWidth = imageWidth;
+        int textureHeight = imageHeight;
         // A texture that has not finished loading reports 0; skip this frame instead of drawing garbage.
         if (textureWidth <= 0 || textureHeight <= 0) return;
         float scale = Math.min(boxWidth / textureWidth, boxHeight / textureHeight);

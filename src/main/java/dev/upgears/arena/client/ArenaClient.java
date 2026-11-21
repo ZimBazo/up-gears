@@ -28,8 +28,6 @@ public final class ArenaClient {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final ResourceLocation HUD_LAYER = ResourceLocation.fromNamespaceAndPath(UpGearsArena.MOD_ID, "loadout_hud");
     private static final ResourceLocation KILL_FEED_LAYER = ResourceLocation.fromNamespaceAndPath(UpGearsArena.MOD_ID, "kill_feed_hud");
-    /** LDLib2-drawn loadout menu; see {@link dev.upgears.arena.client.ui.LoadoutHudLayer}. */
-    private static final ResourceLocation LOADOUT_MENU_LAYER = ResourceLocation.fromNamespaceAndPath(UpGearsArena.MOD_ID, "loadout_menu");
     /** Kill feed is anchored to the top-right corner, CS-style. */
     private static final int FEED_MARGIN_RIGHT = 5;
     private static final int FEED_MARGIN_TOP = 5;
@@ -118,12 +116,13 @@ public final class ArenaClient {
     private static volatile long matchHudPreviewUntil;
     /** True once the current feed has been logged as drawn, so the log stays at one line per feed. */
     private static boolean killFeedFrameLogged;
+    /** Window id the player closed with ESC, so a state refresh cannot reopen the picker right away. */
+    private static long dismissedLoadoutWindow = -1L;
 
     public ArenaClient(IEventBus modEventBus, ModContainer container) {
         modEventBus.addListener(this::registerKeys);
         modEventBus.addListener(this::registerGuiLayer);
         NeoForge.EVENT_BUS.register(ArenaClientEvents.class);
-        NeoForge.EVENT_BUS.register(dev.upgears.arena.client.ui.LoadoutInput.class);
     }
 
     /** All picker mappings in one list, so registration and draining stay in step with each other. */
@@ -140,8 +139,6 @@ public final class ArenaClient {
 
     private void registerGuiLayer(RegisterGuiLayersEvent event) {
         event.registerAbove(VanillaGuiLayers.HOTBAR, HUD_LAYER, ArenaClient::renderHud);
-        event.registerAbove(VanillaGuiLayers.HOTBAR, LOADOUT_MENU_LAYER,
-                new dev.upgears.arena.client.ui.LoadoutHudLayer().register());
         event.registerAbove(VanillaGuiLayers.HOTBAR, KILL_FEED_LAYER, ArenaClient::renderKillFeed);
         event.wrapLayer(VanillaGuiLayers.TAB_LIST, original -> (graphics, deltaTracker) -> {
             Minecraft minecraft = Minecraft.getInstance();
@@ -151,8 +148,8 @@ public final class ArenaClient {
                 original.render(graphics, deltaTracker);
             }
         });
-        LOGGER.info("Arena HUD layers registered above {}: {}, {}, {}", VanillaGuiLayers.HOTBAR, HUD_LAYER,
-                LOADOUT_MENU_LAYER, KILL_FEED_LAYER);
+        LOGGER.info("Arena HUD layers registered above {}: {}, {} (loadout picker is a screen)",
+                VanillaGuiLayers.HOTBAR, HUD_LAYER, KILL_FEED_LAYER);
     }
 
     public static void setLoadoutState(ArenaPayloads.LoadoutState state) {
@@ -188,6 +185,7 @@ public final class ArenaClient {
     public static void resetLoadoutState() {
         loadoutSession.reset();
         lastLoadoutSecond = 0L;
+        dismissedLoadoutWindow = -1L;
     }
 
     /** Client-side menu model, shared by the HUD panel and the key handling. */
@@ -261,6 +259,7 @@ public final class ArenaClient {
         if (minecraft.player == null) {
             lastLoadoutSecond = 0L;
             drainPickerKeys();
+            closePicker(minecraft);
             return;
         }
         if (loadoutSession.active()) {
@@ -276,29 +275,71 @@ public final class ArenaClient {
             // gameplay would fire as soon as a picker opened. Draining touches only our own mappings,
             // so vanilla gameplay keys (the hotbar numbers included) behave exactly as before.
             drainPickerKeys();
+            closePicker(minecraft);
             return;
         }
-        handlePickerKeys(minecraft);
+        syncPickerScreen(minecraft);
     }
 
-    /** Runs the picker's own controls; only ever called while the picker is open. */
-    private static void handlePickerKeys(Minecraft minecraft) {
-        if (TAB_PREVIOUS.consumeClick()) loadoutSession.moveTab(-1);
-        if (TAB_NEXT.consumeClick()) loadoutSession.moveTab(1);
-        if (PREVIOUS.consumeClick()) loadoutSession.moveCursor(-1);
-        if (NEXT.consumeClick()) loadoutSession.moveCursor(1);
-        if (PAGE_PREVIOUS.consumeClick()) loadoutSession.pageCursor(-1);
-        if (PAGE_NEXT.consumeClick()) loadoutSession.pageCursor(1);
+    /**
+     * Opens the picker as a screen and closes it again when the server window ends.
+     *
+     * <p>The picker has to be a screen: with no screen open the game grabs the mouse, so there is no
+     * pointer to hover or scroll the list with. The screen is not a pause screen, so the round keeps
+     * running, and it closes itself the moment protection ends.</p>
+     */
+    private static void syncPickerScreen(Minecraft minecraft) {
+        if (minecraft.screen instanceof dev.upgears.arena.client.ui.LoadoutScreen) return;
+        if (loadoutSession.window() == dismissedLoadoutWindow) return;
+        // Never yank the player out of another screen (inventory, chat, pause); try again next tick.
+        if (minecraft.screen != null) return;
+        minecraft.setScreen(dev.upgears.arena.client.ui.LoadoutScreen.open());
+    }
+
+    private static void closePicker(Minecraft minecraft) {
+        if (minecraft.screen instanceof dev.upgears.arena.client.ui.LoadoutScreen) minecraft.setScreen(null);
+    }
+
+    /** Remembers that the player closed this window, so a one-second state refresh cannot reopen it. */
+    public static void dismissLoadoutWindow(long window) {
+        dismissedLoadoutWindow = window;
+    }
+
+    /** Sends one pick by gun id; the server stays authoritative and answers with a fresh state. */
+    public static void pickLoadout(String gunId) {
+        ResourceLocation id = ResourceLocation.tryParse(gunId);
+        Minecraft minecraft = Minecraft.getInstance();
+        if (id == null || minecraft.getConnection() == null) return;
+        net.neoforged.neoforge.network.PacketDistributor.sendToServer(new ArenaPayloads.SelectLoadout(id));
+    }
+
+    /**
+     * Runs the picker's own controls for a key event received by the picker screen.
+     *
+     * <p>Key mappings do not fire while a screen is open - the screen gets the raw key instead - so the
+     * screen forwards the event here and the bindings stay in one place.</p>
+     */
+    public static boolean handlePickerKey(int keyCode, int scanCode) {
+        if (!loadoutSession.active()) return false;
+        if (TAB_PREVIOUS.matches(keyCode, scanCode)) { loadoutSession.moveTab(-1); return true; }
+        if (TAB_NEXT.matches(keyCode, scanCode)) { loadoutSession.moveTab(1); return true; }
+        if (PREVIOUS.matches(keyCode, scanCode)) { loadoutSession.moveCursor(-1); return true; }
+        if (NEXT.matches(keyCode, scanCode)) { loadoutSession.moveCursor(1); return true; }
+        if (PAGE_PREVIOUS.matches(keyCode, scanCode)) { loadoutSession.pageCursor(-1); return true; }
+        if (PAGE_NEXT.matches(keyCode, scanCode)) { loadoutSession.pageCursor(1); return true; }
         for (int index = 0; index < QUICK_PICK.length; index++) {
-            if (!QUICK_PICK[index].consumeClick()) continue;
+            if (!QUICK_PICK[index].matches(keyCode, scanCode)) continue;
             // A digit past the end of the tab (or an empty tab) returns null and changes nothing.
             LoadoutSession.Item quick = loadoutSession.quickPick(index + 1);
-            if (quick != null) sendPick(minecraft, quick);
+            if (quick != null) pickLoadout(quick.id());
+            return true;
         }
-        if (SELECT.consumeClick()) {
+        if (SELECT.matches(keyCode, scanCode)) {
             LoadoutSession.Item item = loadoutSession.cursorItem();
-            if (item != null) sendPick(minecraft, item);
+            if (item != null) pickLoadout(item.id());
+            return true;
         }
+        return false;
     }
 
     /** Discards queued clicks on the picker mappings, so nothing pressed while closed can replay. */
@@ -308,16 +349,6 @@ public final class ArenaClient {
                 // Discarded on purpose: the picker is not open.
             }
         }
-    }
-
-    /**
-     * Sends one pick on the existing request path. The server stays authoritative: this only asks, and
-     * the answer arrives as a {@code LoadoutState} like any other pick.
-     */
-    private static void sendPick(Minecraft minecraft, LoadoutSession.Item item) {
-        if (minecraft.getConnection() == null) return;
-        net.neoforged.neoforge.network.PacketDistributor.sendToServer(
-                new ArenaPayloads.SelectLoadout(ResourceLocation.parse(item.id())));
     }
 
     private static void renderHud(net.minecraft.client.gui.GuiGraphics graphics, net.minecraft.client.DeltaTracker deltaTracker) {
