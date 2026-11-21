@@ -44,8 +44,9 @@ public final class LoadoutLayout {
     /** Height of the footer row. */
     public static final int FOOTER_HEIGHT = 14;
 
-    /** Width of a loadout card. */
-    public static final int CARD_WIDTH = 132;
+    /** Smallest card width that still shows a usable card; below {@code 2 * MIN_CARD_WIDTH + CARD_GAP} the
+     * grid drops to a single column. */
+    public static final int MIN_CARD_WIDTH = 110;
     /** Height of a loadout card. */
     public static final int CARD_HEIGHT = 58;
     /** Gap between cards, both horizontally and vertically. */
@@ -58,7 +59,6 @@ public final class LoadoutLayout {
     /** Smallest scrollbar thumb, so a huge list still shows a grabable thumb. */
     public static final int MIN_THUMB_HEIGHT = 12;
 
-    private static final int COLUMN_PITCH = CARD_WIDTH + CARD_GAP;
     private static final int ROW_PITCH = CARD_HEIGHT + CARD_GAP;
 
     /**
@@ -102,6 +102,8 @@ public final class LoadoutLayout {
     private final Rect[] tabs;
 
     private final int columns;
+    private final int cardWidth;
+    private final int columnPitch;
     private final int visibleRows;
     private final int contentHeight;
     private final int maxScroll;
@@ -144,23 +146,23 @@ public final class LoadoutLayout {
         int viewportY = tabStrip.bottom() + STRIP_GAP;
         int viewportHeight = Math.max(0, footer.y() - viewportY);
 
-        // The scrollbar changes the viewport width, which can change the column count, which can change
-        // whether anything scrolls at all. Decide in one pass: first lay the grid out at full width; if it
-        // overflows, reserve the inset and lay out again. Narrowing can only reduce columns, so the second
-        // layout still overflows and the decision is stable (no oscillation).
+        // The scrollbar changes the viewport width, which can change the column count and the card width,
+        // which can change whether anything scrolls at all. Decide in one pass: first lay the grid out at
+        // full width; if it overflows, reserve the inset and lay out again from the narrowed width. Narrowing
+        // can only reduce columns, which can only increase the content height, so the second layout still
+        // overflows and the decision is stable (no oscillation).
         int viewportWidth = innerWidth;
         int cols = columnsFor(viewportWidth);
         int height = contentHeightFor(this.cardCount, cols);
         if (height > viewportHeight) {
             viewportWidth = Math.max(0, innerWidth - SCROLLBAR_INSET);
-            int narrowerCols = columnsFor(viewportWidth);
-            if (narrowerCols != cols) {
-                cols = narrowerCols;
-                height = contentHeightFor(this.cardCount, cols);
-            }
+            cols = columnsFor(viewportWidth);
+            height = contentHeightFor(this.cardCount, cols);
         }
 
         this.columns = cols;
+        this.cardWidth = cardWidthFor(viewportWidth, cols);
+        this.columnPitch = this.cardWidth + CARD_GAP;
         this.contentHeight = height;
         this.grid = new Rect(innerX, viewportY, viewportWidth, viewportHeight);
         this.visibleRows = viewportHeight / ROW_PITCH;
@@ -233,6 +235,14 @@ public final class LoadoutLayout {
         return columns;
     }
 
+    /**
+     * Width of one card. The grid divides the viewport evenly, so this is never wider than the viewport and
+     * every column but the last is followed by exactly one {@link #CARD_GAP}.
+     */
+    public int cardWidth() {
+        return cardWidth;
+    }
+
     /** Rows fully visible inside the viewport. */
     public int rows() {
         return visibleRows;
@@ -294,13 +304,16 @@ public final class LoadoutLayout {
         if (localX < 0.0D || localY < 0.0D) {
             return -1;
         }
-        int column = (int) (localX / COLUMN_PITCH);
+        if (cardWidth <= 0 || columnPitch <= 0) {
+            return -1;
+        }
+        int column = (int) (localX / columnPitch);
         int row = (int) (localY / ROW_PITCH);
         if (column >= columns) {
             return -1;
         }
-        // Points inside the inter-card gaps belong to no card.
-        if (localX % COLUMN_PITCH >= CARD_WIDTH || localY % ROW_PITCH >= CARD_HEIGHT) {
+        // Points inside the inter-card gaps (and any leftover space at the right edge) belong to no card.
+        if (localX % columnPitch >= cardWidth || localY % ROW_PITCH >= CARD_HEIGHT) {
             return -1;
         }
         long index = (long) row * columns + column;
@@ -317,9 +330,9 @@ public final class LoadoutLayout {
         }
         int row = index / columns;
         int column = index % columns;
-        int x = grid.x() + column * COLUMN_PITCH;
+        int x = grid.x() + column * columnPitch;
         int y = grid.y() + row * ROW_PITCH - scroll;
-        return new Rect(x, y, CARD_WIDTH, CARD_HEIGHT);
+        return new Rect(x, y, cardWidth, CARD_HEIGHT);
     }
 
     /** Tab index under a point, or -1 when the point is not on a tab. */
@@ -357,8 +370,20 @@ public final class LoadoutLayout {
         return rows;
     }
 
-    private static int columnsFor(int viewportWidth) {
-        return Math.max(1, (viewportWidth + CARD_GAP) / COLUMN_PITCH);
+    /**
+     * Columns for a viewport width: two when both minimum-width cards and the gap fit, otherwise one.
+     */
+    static int columnsFor(int viewportWidth) {
+        return viewportWidth >= 2 * MIN_CARD_WIDTH + CARD_GAP ? 2 : 1;
+    }
+
+    /** Card width for a column count, splitting the viewport evenly and flooring any leftover pixels. */
+    static int cardWidthFor(int viewportWidth, int columns) {
+        int available = viewportWidth - CARD_GAP * (columns - 1);
+        if (available <= 0) {
+            return 0;
+        }
+        return available / columns;
     }
 
     private static int contentHeightFor(int cardCount, int columns) {

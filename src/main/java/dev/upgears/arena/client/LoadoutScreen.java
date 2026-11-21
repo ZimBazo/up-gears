@@ -43,7 +43,6 @@ public final class LoadoutScreen extends Screen {
 
     private static final int BRACKET_ARM = 12;
     private static final int BRACKET_THICKNESS = 2;
-    private static final int CARD_ICON_HEIGHT = 26;
     private static final long FADE_IN_MS = 160L;
 
     private final LoadoutSession session = ArenaClient.loadoutSession();
@@ -199,22 +198,26 @@ public final class LoadoutScreen extends Screen {
             outline(graphics, rect, withAlpha(0x33FFFFFF, fade));
         }
 
-        int iconX = rect.x() + 6;
-        int iconY = rect.y() + 5;
-        int iconWidth = rect.width() - 12;
-        GunIcons.draw(graphics, GunIcons.textureFor(item.id()), iconX, iconY, iconWidth, CARD_ICON_HEIGHT);
+        // Wide cards read better as "silhouette on the left, text on the right" than as a tall stack.
+        int pad = 6;
+        int iconWidth = Math.min(112, Math.max(0, rect.width() - 2 * pad - 84));
+        int iconHeight = Math.max(0, rect.height() - 2 * pad);
+        GunIcons.draw(graphics, GunIcons.textureFor(item.id()),
+                rect.x() + pad, rect.y() + pad, iconWidth, iconHeight);
 
-        int textX = rect.x() + 6;
-        int nameY = rect.y() + CARD_ICON_HEIGHT + 7;
-        graphics.drawString(font, fit(Component.translatable(item.nameKey()).getString(), iconWidth),
+        int textX = rect.x() + pad + iconWidth + 8;
+        int textWidth = Math.max(0, rect.right() - pad - textX);
+        if (picked) textWidth = Math.max(0, textWidth - 14); // leave room for the tick
+        int nameY = rect.y() + (rect.height() - 22) / 2;
+        graphics.drawString(font, fit(Component.translatable(item.nameKey()).getString(), textWidth),
                 textX, nameY, withAlpha(TEXT, fade), false);
-        graphics.drawString(font, fit(metaLine(item), iconWidth), textX, nameY + 11,
+        graphics.drawString(font, fit(metaLine(item), textWidth), textX, nameY + 13,
                 withAlpha(MUTED, fade), false);
 
         if (picked) {
-            String mark = "✓";
-            graphics.drawString(font, mark, rect.right() - 6 - font.width(mark), nameY,
-                    withAlpha(PICKED_ACCENT, fade), false);
+            String mark = "\u2713";
+            graphics.drawString(font, mark, rect.right() - pad - font.width(mark), nameY,
+                    withAlpha(PICKED_ACCENT, fade), true);
         }
     }
 

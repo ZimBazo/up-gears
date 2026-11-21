@@ -26,6 +26,10 @@ class LoadoutLayoutTest {
         return new LoadoutLayout(SCREEN_WIDTH, SCREEN_HEIGHT, new int[] {60}, cardCount);
     }
 
+    private static LoadoutLayout layout(int screenWidth, int screenHeight, int cardCount) {
+        return new LoadoutLayout(screenWidth, screenHeight, new int[] {60}, cardCount);
+    }
+
     @Test
     void panelIsCentredAndInsideTheScreen() {
         LoadoutLayout layout = layout(0);
@@ -68,16 +72,44 @@ class LoadoutLayoutTest {
 
     @Test
     void columnsAndRowsForAKnownScreen() {
-        // 706 px viewport (712 minus the 6 px scrollbar inset), 5 cards per row, 40 cards => 8 rows.
+        // 706 px viewport (712 minus the 6 px scrollbar inset), 2 cards per row, 40 cards => 20 rows.
         LoadoutLayout layout = layout(40);
 
-        assertEquals(5, layout.columns(), "(706 + 6) / 138 == 5");
+        assertEquals(2, layout.columns(), "the grid is always two columns wide");
+        assertEquals((706 - LoadoutLayout.CARD_GAP) / 2, layout.cardWidth(),
+                "the two cards share the viewport width");
         assertEquals(6, layout.rows(), "432 px of viewport fits 6 rows of 58 + 6");
-        assertEquals(8 * 58 + 7 * 6, layout.contentHeight(), "8 rows plus 7 vertical gaps");
+        assertEquals(20 * 58 + 19 * 6, layout.contentHeight(), "20 rows plus 19 vertical gaps");
         assertEquals(layout.contentHeight() - layout.gridViewport().height(), layout.maxScroll());
-        assertEquals(74, layout.maxScroll());
+        assertEquals(842, layout.maxScroll());
         assertEquals(712 - LoadoutLayout.SCROLLBAR_INSET, layout.gridViewport().width(),
                 "the scrollbar inset only exists while something scrolls");
+    }
+
+    @Test
+    void twoColumnsFillTheViewport() {
+        // 570x392 produces a 524 px panel with a 500 px inner width, 494 px once the scrollbar is shown.
+        LoadoutLayout layout = layout(570, 392, 100);
+
+        assertEquals(2, layout.columns(), "two columns on a wide screen");
+        assertEquals(500 - LoadoutLayout.SCROLLBAR_INSET, layout.gridViewport().width());
+        assertEquals((layout.gridViewport().width() - LoadoutLayout.CARD_GAP) / 2, layout.cardWidth(),
+                "cardWidth == (viewportWidth - CARD_GAP) / 2");
+        assertEquals(244, layout.cardWidth());
+        assertTrue(layout.cardWidth() <= layout.gridViewport().width(), "a card never overflows the viewport");
+        assertTrue(2 * layout.cardWidth() + LoadoutLayout.CARD_GAP <= layout.gridViewport().width(),
+                "both cards plus the gap fit the viewport");
+        assertTrue(layout.gridViewport().width() - (2 * layout.cardWidth() + LoadoutLayout.CARD_GAP)
+                < LoadoutLayout.CARD_GAP, "the leftover space is narrower than one gap");
+        assertEquals(layout.cardWidth() + LoadoutLayout.CARD_GAP, layout.card(1).x() - layout.card(0).x(),
+                "neighbouring cards are one card plus one gap apart");
+
+        // Without a scrollbar the viewport is wider, so the two cards are wider as well.
+        LoadoutLayout fitting = layout(570, 392, 0);
+        assertEquals(2, fitting.columns());
+        assertEquals(500, fitting.gridViewport().width(), "no inset without a scrollbar");
+        assertEquals((500 - LoadoutLayout.CARD_GAP) / 2, fitting.cardWidth());
+        assertEquals(247, fitting.cardWidth());
     }
 
     @Test
@@ -87,17 +119,19 @@ class LoadoutLayoutTest {
         LoadoutLayout.Rect first = layout.card(0);
         assertEquals(INNER_X, first.x());
         assertEquals(VIEWPORT_Y, first.y());
-        assertEquals(LoadoutLayout.CARD_WIDTH, first.width());
+        assertEquals(layout.cardWidth(), first.width());
         assertEquals(LoadoutLayout.CARD_HEIGHT, first.height());
 
         LoadoutLayout.Rect second = layout.card(1);
         assertEquals(first.right() + LoadoutLayout.CARD_GAP, second.x());
         assertEquals(first.y(), second.y(), "cards 0 and 1 share a row");
+        assertEquals(layout.gridViewport().right(), second.right(),
+                "the second card ends at the right edge of the viewport");
 
-        // Card 39 is the last one: row 7, column 4.
+        // Card 39 is the last one: row 19, column 1.
         LoadoutLayout.Rect last = layout.card(39);
-        assertEquals(INNER_X + 4 * (LoadoutLayout.CARD_WIDTH + LoadoutLayout.CARD_GAP), last.x());
-        assertEquals(VIEWPORT_Y + 7 * (LoadoutLayout.CARD_HEIGHT + LoadoutLayout.CARD_GAP), last.y());
+        assertEquals(INNER_X + layout.cardWidth() + LoadoutLayout.CARD_GAP, last.x());
+        assertEquals(VIEWPORT_Y + 19 * (LoadoutLayout.CARD_HEIGHT + LoadoutLayout.CARD_GAP), last.y());
         assertFalse(last.contains(last.right(), last.y()), "card edges are half-open");
         // Unscrolled, the last row hangs below the viewport; scrolled to the end it lands on the footer.
         assertEquals(layout.gridViewport().y() + layout.contentHeight(), last.bottom());
@@ -114,7 +148,7 @@ class LoadoutLayoutTest {
         assertEquals(1, layout.cardAt(layout.card(1).x() + 10, layout.card(1).y() + 10));
 
         // Between card 0 and card 1 horizontally.
-        int gapX = INNER_X + LoadoutLayout.CARD_WIDTH + 2;
+        int gapX = INNER_X + layout.cardWidth() + 2;
         assertEquals(-1, layout.cardAt(gapX, VIEWPORT_Y + 10), "the 6 px horizontal gap belongs to no card");
         // Between row 0 and row 1 vertically.
         int gapY = VIEWPORT_Y + LoadoutLayout.CARD_HEIGHT + 2;
@@ -123,9 +157,13 @@ class LoadoutLayoutTest {
         assertEquals(-1, layout.cardAt(INNER_X - 1, VIEWPORT_Y + 10), "left of the viewport");
         assertEquals(-1, layout.cardAt(INNER_X + 10, VIEWPORT_Y - 1), "above the viewport");
         assertEquals(-1, layout.cardAt(INNER_X + 10, layout.footer().y()), "below the viewport");
-        // The bottom-right corner of the grid is inside the viewport but past the last row.
-        assertEquals(-1, layout.cardAt(layout.gridViewport().right() - 1,
-                layout.gridViewport().bottom() - 1), "past the last card row");
+        // The bottom-right corner of the grid is inside the viewport: for 40 cards it lands on row 6,
+        // column 1, and on a short grid it is past the last row.
+        assertEquals(13, layout.cardAt(layout.gridViewport().right() - 1,
+                layout.gridViewport().bottom() - 1));
+        LoadoutLayout shortGrid = layout(4);
+        assertEquals(-1, shortGrid.cardAt(shortGrid.gridViewport().right() - 1,
+                shortGrid.gridViewport().bottom() - 1), "past the last card row");
         // Far outside the screen.
         assertEquals(-1, layout.cardAt(-500, -500));
     }
@@ -133,17 +171,17 @@ class LoadoutLayoutTest {
     @Test
     void scrollClampsAtBothEnds() {
         LoadoutLayout layout = layout(40);
-        assertEquals(74, layout.maxScroll());
+        assertEquals(842, layout.maxScroll());
 
         layout.setScroll(1000);
-        assertEquals(74, layout.scroll(), "scrolling too far is clamped to maxScroll");
+        assertEquals(842, layout.scroll(), "scrolling too far is clamped to maxScroll");
         layout.setScroll(-20);
         assertEquals(0, layout.scroll(), "scrolling above the top is clamped to 0");
 
         layout.setScroll(30);
         assertEquals(30, layout.scroll());
         layout.scrollBy(1000);
-        assertEquals(74, layout.scroll());
+        assertEquals(842, layout.scroll());
         layout.scrollBy(-1000);
         assertEquals(0, layout.scroll());
     }
@@ -157,7 +195,7 @@ class LoadoutLayoutTest {
 
         layout.setScroll(Integer.MAX_VALUE);
         layout.scrollBy(Integer.MAX_VALUE);
-        assertEquals(74, layout.scroll(), "integer overflow must not wrap the offset");
+        assertEquals(842, layout.scroll(), "integer overflow must not wrap the offset");
 
         layout.setScroll(Integer.MIN_VALUE);
         assertEquals(0, layout.scroll(), "Integer.MIN_VALUE scrolls to the top, not past it");
@@ -169,14 +207,17 @@ class LoadoutLayoutTest {
     @Test
     void scrollOffsetShiftsCardsAndMovesTheHitTest() {
         LoadoutLayout layout = layout(40);
+        int maxScroll = layout.maxScroll();
 
         // Card 0 sits at the very top of the viewport, so only its lower part is reachable.
-        layout.setScroll(74);
-        assertEquals(VIEWPORT_Y - 74, layout.card(0).y(), "card rects move by -scroll");
+        layout.setScroll(maxScroll);
+        assertEquals(VIEWPORT_Y - maxScroll, layout.card(0).y(), "card rects move by -scroll");
         assertEquals(-1, layout.cardAt(INNER_X + 10, VIEWPORT_Y - 20), "and can be fully above it");
-        // 4 px into the viewport is 78 px into the content, which is already the second row.
-        assertEquals(5, layout.cardAt(INNER_X + 10, VIEWPORT_Y + 4));
-        assertEquals(39, layout.cardAt(INNER_X + 4 * 138 + 10, VIEWPORT_Y + 7 * 64 + 10 - 74));
+        // 4 px into the viewport is maxScroll + 4 px into the content, which is a later row.
+        int rowIntoContent = (maxScroll + 4) / (LoadoutLayout.CARD_HEIGHT + LoadoutLayout.CARD_GAP);
+        assertEquals(2 * rowIntoContent, layout.cardAt(INNER_X + 10, VIEWPORT_Y + 4));
+        LoadoutLayout.Rect last = layout.card(39);
+        assertEquals(39, layout.cardAt(last.x() + 10, last.y() + 10));
         assertEquals(layout.footer().y(), layout.card(39).bottom(),
                 "after scrolling to the end the last row is flush with the footer");
     }
@@ -188,7 +229,7 @@ class LoadoutLayoutTest {
 
         // Card 39 is far below: align its bottom with the viewport bottom.
         layout.ensureVisible(39);
-        assertEquals(74, layout.scroll());
+        assertEquals(842, layout.scroll());
         assertEquals(layout.gridViewport().bottom(), layout.card(39).bottom());
         assertEquals(layout.maxScroll(), layout.scroll(), "the last card is exactly at maxScroll");
 
@@ -206,8 +247,10 @@ class LoadoutLayoutTest {
     @Test
     void nothingScrollsWhenEverythingFits() {
         LoadoutLayout layout = layout(12);
-        assertEquals(3 * 58 + 2 * 6, layout.contentHeight(), "12 cards at 5 per row are 3 rows");
-        assertEquals(0, layout.maxScroll(), "3 rows fit the viewport");
+        assertEquals(6 * 58 + 5 * 6, layout.contentHeight(), "12 cards at 2 per row are 6 rows");
+        assertEquals(0, layout.maxScroll(), "6 rows fit the viewport");
+        assertEquals((INNER_WIDTH - LoadoutLayout.CARD_GAP) / 2, layout.cardWidth(),
+                "the widest viewport gives the widest cards");
         assertTrue(layout.scrollbarTrack().isEmpty(), "no scrollbar when nothing scrolls");
         assertTrue(layout.scrollbarThumb().isEmpty(), "no thumb when nothing scrolls");
         assertEquals(INNER_X, layout.gridViewport().x());
@@ -323,6 +366,12 @@ class LoadoutLayoutTest {
         assertEquals(LoadoutLayout.MIN_PANEL_HEIGHT, layout.panel().height());
         assertTrue(layout.panel().x() < 0, "the minimum panel is wider than the screen");
         assertTrue(layout.columns() >= 1, "at least one column always exists");
+        // The minimum panel is 320 px wide, so its 296 px content box still fits two minimum-width cards.
+        assertEquals(2, layout.columns());
+        assertTrue(layout.cardWidth() > 0, "cards keep a positive width");
+        assertTrue(layout.cardWidth() <= layout.gridViewport().width());
+        assertTrue(2 * layout.cardWidth() + LoadoutLayout.CARD_GAP <= layout.gridViewport().width(),
+                "the cards fit the narrow viewport");
         assertTrue(layout.contentHeight() > 0);
         assertTrue(layout.maxScroll() > 0);
         assertEquals(LoadoutLayout.SCROLLBAR_WIDTH, layout.scrollbarTrack().width());
@@ -332,6 +381,24 @@ class LoadoutLayoutTest {
         assertEquals(layout.maxScroll(), layout.scroll());
         assertEquals(-1, layout.cardAt(-1000, -1000));
         assertEquals(99, layout.cardAt(layout.card(99).x() + 1, layout.card(99).y() + 1));
+    }
+
+    @Test
+    void narrowViewportFallsBackToOneColumn() {
+        int twoColumnThreshold = 2 * LoadoutLayout.MIN_CARD_WIDTH + LoadoutLayout.CARD_GAP;
+
+        assertEquals(2, LoadoutLayout.columnsFor(twoColumnThreshold), "exactly enough for two cards");
+        assertEquals(2, LoadoutLayout.columnsFor(INNER_WIDTH));
+        assertEquals(1, LoadoutLayout.columnsFor(twoColumnThreshold - 1), "one pixel short of two cards");
+        assertEquals(1, LoadoutLayout.columnsFor(200));
+        assertEquals(1, LoadoutLayout.columnsFor(0));
+
+        // A single column uses the whole viewport, and no width is ever negative.
+        assertEquals(200, LoadoutLayout.cardWidthFor(200, 1));
+        assertEquals(0, LoadoutLayout.cardWidthFor(0, 1), "a zero-width viewport has a zero-width card");
+        assertEquals(0, LoadoutLayout.cardWidthFor(-50, 1), "a negative viewport is floored at zero");
+        assertEquals(0, LoadoutLayout.cardWidthFor(5, 2), "no gap fits, so the width is floored at zero");
+        assertEquals(0, LoadoutLayout.cardWidthFor(0, 2));
     }
 
     @Test
