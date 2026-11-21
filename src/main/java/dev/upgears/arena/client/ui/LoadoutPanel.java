@@ -46,6 +46,8 @@ public final class LoadoutPanel {
     private static final int ICON_HEIGHT = 24;
     private static final int CARD_WIDTH = 124;
     private static final int CARD_HEIGHT = 56;
+    private static final float PANEL_WIDTH_RATIO = 0.96F;
+    private static final float PANEL_HEIGHT_RATIO = 0.70F;
     /** Line heights, given explicitly: without them the two text lines draw on top of each other. */
     private static final int NAME_HEIGHT = 10;
     private static final int META_HEIGHT = 9;
@@ -88,6 +90,7 @@ public final class LoadoutPanel {
     private final Map<String, ResourceLocation> iconCache = new HashMap<>();
     private int lastCursor = -1;
     private boolean openFlag;
+    private boolean resizeLogged;
     private long openedAt;
     private boolean animating;
     private float panelLeft;
@@ -129,6 +132,7 @@ public final class LoadoutPanel {
                 .flexWrap(dev.vfyjxf.taffy.style.FlexWrap.WRAP).gapAll(4.0F));
 
         scroller = new ScrollerView();
+        scroller.addClass("arena-scroller");
         scroller.layout(layout -> layout.widthPercent(100.0F).flexGrow(1.0F));
         // The framework's theme paints scroller containers (.__scroller_scroll_container__), which showed
         // up as a grey slab behind the cards. The panel behind it must show through instead.
@@ -179,6 +183,26 @@ public final class LoadoutPanel {
         if (!openFlag) return false;
         return guiX >= panelLeft && guiX <= panelLeft + panelWidth
                 && guiY >= panelTop && guiY <= panelTop + panelHeight;
+    }
+
+    /**
+     * Sizes the tree in real GUI pixels.
+     *
+     * <p>Percent sizes chained through root and panel resolved against different boxes in a screen (the
+     * card grid and the header ended up wider than the panel background), so the panel gets explicit pixel
+     * dimensions derived from the screen and only its children use percentages.</p>
+     */
+    public void resize(int screenWidth, int screenHeight) {
+        int panelWidth = Math.round(screenWidth * PANEL_WIDTH_RATIO);
+        int panelHeight = Math.round(screenHeight * PANEL_HEIGHT_RATIO);
+        root.layout(layout -> layout.width(screenWidth).height(screenHeight));
+        panel.layout(layout -> layout.width(panelWidth).height(panelHeight));
+        resizeLogged = true;
+    }
+
+    /** True once {@link #resize(int, int)} ran, so a missing call is visible in the log. */
+    public boolean isResized() {
+        return resizeLogged;
     }
 
     /** Pushes session state into the widgets; safe to call every frame. */

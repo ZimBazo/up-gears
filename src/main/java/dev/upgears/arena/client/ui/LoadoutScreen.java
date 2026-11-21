@@ -33,6 +33,13 @@ public final class LoadoutScreen extends ModularUIScreen {
     }
 
     @Override
+    public void init() {
+        super.init();
+        // Explicit pixels: percent chains resolved against the wrong box inside a screen.
+        panel.resize(width, height);
+    }
+
+    @Override
     public boolean isPauseScreen() {
         // The round must keep running while a loadout is chosen.
         return false;

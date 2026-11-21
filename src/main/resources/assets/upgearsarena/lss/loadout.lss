@@ -54,6 +54,11 @@
   pressed-background: #57B8FF;
 }
 
+// Card grid inside the scroller; the list must never paint over the panel edges.
+.arena-scroller {
+  overflow-clip: true;
+}
+
 // Card grid inside the scroller.
 .arena-grid {
   gap-all: 4;
