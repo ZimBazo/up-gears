@@ -102,12 +102,10 @@ public final class LoadoutScreen extends Screen {
         graphics.fill(0, 0, width, height, HudPalette.alpha(BACKDROP, fade));
 
         LoadoutLayout.Rect panel = layout.panel();
+        // Plain fill, like the Tab board: no outline and no corner brackets. The panel is dense enough to
+        // stand on its own over the dimmed backdrop, and the header rule does the visual separation.
         HudPanel.fill(graphics, panel.x(), panel.y(), panel.width(), panel.height(),
                 HudPalette.alpha(PANEL_FILL, fade));
-        HudPanel.outline(graphics, panel.x(), panel.y(), panel.width(), panel.height(),
-                HudPalette.alpha(HudPalette.HAIRLINE, fade));
-        HudPanel.cornerBrackets(graphics, panel.x(), panel.y(), panel.width(), panel.height(),
-                HudPalette.alpha(HudPalette.ACCENT, fade));
 
         drawHeader(graphics, fade);
         drawTabs(graphics, mouseX, mouseY, fade);
