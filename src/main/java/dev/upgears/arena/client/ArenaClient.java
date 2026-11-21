@@ -237,6 +237,7 @@ public final class ArenaClient {
     public static void clearKillFeed() {
         killFeed.clear();
         killFeedFrameLogged = false;
+        HitFeedback.clear();
         // Icon stacks are rebuilt from the registry afterwards, so a reload or reconnect cannot
         // leave stale items behind.
         weaponIconCache.clear();
@@ -356,9 +357,25 @@ public final class ArenaClient {
         if (minecraft.player == null) return;
         if (matchHudVisible(System.currentTimeMillis())) renderMatchHud(graphics, minecraft);
         if (scoreboard.resultsVisible()) renderScoreboard(graphics, minecraft);
+        // The hit marker sits on the crosshair, so it is drawn last and is never scaled with the HUD.
+        HitFeedback.render(graphics, minecraft);
     }
 
     private static void renderMatchHud(net.minecraft.client.gui.GuiGraphics graphics, Minecraft minecraft) {
+        if (!dev.upgears.arena.ArenaClientConfig.flag(dev.upgears.arena.ArenaClientConfig.MATCH_HUD_ENABLED, true)) {
+            return;
+        }
+        // Scaled about the top centre so the panel stays anchored to the middle of the screen.
+        float scale = dev.upgears.arena.ArenaClientConfig.hudScale();
+        HudScale.beginAt(graphics, scale, graphics.guiWidth() / 2.0F, 0.0F);
+        try {
+            renderMatchHudPanel(graphics, minecraft);
+        } finally {
+            HudScale.end(graphics);
+        }
+    }
+
+    private static void renderMatchHudPanel(net.minecraft.client.gui.GuiGraphics graphics, Minecraft minecraft) {
         int center = graphics.guiWidth() / 2;
         int seconds = matchHud.secondsRemaining();
         String time = String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
@@ -381,6 +398,9 @@ public final class ArenaClient {
                                        net.minecraft.client.DeltaTracker deltaTracker) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null) return;
+        if (!dev.upgears.arena.ArenaClientConfig.flag(dev.upgears.arena.ArenaClientConfig.KILL_FEED_ENABLED, true)) {
+            return;
+        }
         long now = System.currentTimeMillis();
         killFeed.prune(now);
         List<KillFeedState.Line> lines = killFeed.lines();
@@ -388,14 +408,28 @@ public final class ArenaClient {
             killFeedFrameLogged = false;
             return;
         }
+        // Scaled about the top-right corner, so the feed grows towards the middle and stays flush.
+        float scale = dev.upgears.arena.ArenaClientConfig.hudScale();
+        HudScale.beginAt(graphics, scale, graphics.guiWidth(), 0.0F);
+        try {
+            renderKillFeedLines(graphics, minecraft, lines, now);
+        } finally {
+            HudScale.end(graphics);
+        }
+    }
+
+    private static void renderKillFeedLines(net.minecraft.client.gui.GuiGraphics graphics, Minecraft minecraft,
+                                            List<KillFeedState.Line> lines, long now) {
         if (!killFeedFrameLogged) {
             killFeedFrameLogged = true;
             LOGGER.info("Kill feed HUD drawing {} line(s) at {}x{} (matchHudActive={}): {}", lines.size(),
                     graphics.guiWidth(), graphics.guiHeight(), matchHud.active(),
                     lines.get(0).entry().describe());
         }
-        int right = graphics.guiWidth() - FEED_MARGIN_RIGHT;
-        int y = FEED_MARGIN_TOP;
+        int right = graphics.guiWidth() - dev.upgears.arena.ArenaClientConfig.intValue(
+                dev.upgears.arena.ArenaClientConfig.KILL_FEED_RIGHT_MARGIN, FEED_MARGIN_RIGHT);
+        int y = dev.upgears.arena.ArenaClientConfig.intValue(
+                dev.upgears.arena.ArenaClientConfig.KILL_FEED_TOP_MARGIN, FEED_MARGIN_TOP);
         for (KillFeedState.Line line : lines) {
             float alpha = KillFeedState.alpha(line, now);
             if (alpha > 0.02F) renderKillFeedLine(graphics, minecraft, line, right, y, alpha);

@@ -1,6 +1,7 @@
 package dev.upgears.arena.network;
 
 import dev.upgears.arena.game.TeamSide;
+import dev.upgears.arena.network.ArenaPayloads.HitFeedback;
 import dev.upgears.arena.network.ArenaPayloads.LoadoutState;
 import dev.upgears.arena.network.ArenaPayloads.KillFeedEntry;
 import dev.upgears.arena.network.ArenaPayloads.KillFeedUpdate;
@@ -55,6 +56,19 @@ class ArenaPayloadsTest {
         assertEquals(value, roundTrip(LoadoutState.STREAM_CODEC, value));
         // The client-only "nothing open" constant must never be able to override a server window.
         assertEquals(0L, LoadoutState.closed().windowId());
+    }
+
+    @Test
+    void hitFeedbackRoundTrip() {
+        for (boolean headshot : new boolean[]{false, true}) {
+            for (boolean killed : new boolean[]{false, true}) {
+                HitFeedback value = new HitFeedback(headshot, killed);
+                HitFeedback decoded = roundTrip(HitFeedback.STREAM_CODEC, value);
+                assertEquals(value, decoded);
+                assertEquals(headshot, decoded.headshot());
+                assertEquals(killed, decoded.killed());
+            }
+        }
     }
 
     @Test

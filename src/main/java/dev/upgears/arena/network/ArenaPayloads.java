@@ -60,6 +60,22 @@ public final class ArenaPayloads {
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /**
+     * Combat cue for the attacker, sent by the server so a client can never fake a hit or a kill.
+     *
+     * <p>Kept tiny on purpose: two flags, no names or weapon data - the kill feed already carries those and
+     * this packet is sent once per bullet impact.</p>
+     */
+    public record HitFeedback(boolean headshot, boolean killed) implements CustomPacketPayload {
+        public static final Type<HitFeedback> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(UpGearsArena.MOD_ID, "hit_feedback"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, HitFeedback> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.BOOL, HitFeedback::headshot,
+                ByteBufCodecs.BOOL, HitFeedback::killed,
+                HitFeedback::new);
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public record MatchHudState(boolean active, int blueKills, int redKills, int secondsRemaining) implements CustomPacketPayload {
         public static final Type<MatchHudState> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(UpGearsArena.MOD_ID, "match_hud"));
         public static final StreamCodec<RegistryFriendlyByteBuf, MatchHudState> STREAM_CODEC = StreamCodec.composite(
@@ -249,6 +265,8 @@ public final class ArenaPayloads {
         registrar.playBidirectional(SelectLoadout.TYPE, SelectLoadout.STREAM_CODEC, ArenaPayloads::handleSelectLoadout);
         registrar.playBidirectional(HudPreview.TYPE, HudPreview.STREAM_CODEC, ArenaPayloads::handleHudPreview);
         registrar.playBidirectional(MarkerPositions.TYPE, MarkerPositions.STREAM_CODEC, ArenaPayloads::handleMarkerPositions);
+        // Server -> client only: the attacker is the sole recipient of its own combat cues.
+        registrar.playToClient(HitFeedback.TYPE, HitFeedback.STREAM_CODEC, ArenaPayloads::handleHitFeedback);
     }
 
     public static void syncMarkers(MinecraftServer server) {
@@ -280,8 +298,7 @@ public final class ArenaPayloads {
         context.enqueueWork(() -> dev.upgears.arena.client.ArenaClient.setLoadoutState(payload));
     }
 
-    private static void handleMatchHudState(MatchHudState payload, IPayloadContext context) {
-        if (net.neoforged.fml.loading.FMLEnvironment.dist != net.neoforged.api.distmarker.Dist.CLIENT) return;
+    private static void handleMatchHudState(MatchHudState payload, IPayloadContext context) {        if (net.neoforged.fml.loading.FMLEnvironment.dist != net.neoforged.api.distmarker.Dist.CLIENT) return;
         context.enqueueWork(() -> dev.upgears.arena.client.ArenaClient.setMatchHudState(payload));
     }
 
@@ -291,6 +308,11 @@ public final class ArenaPayloads {
         LOGGER.info("Kill feed update received: replace={} entries={} {}", payload.replace(), payload.entries().size(),
                 payload.entries().isEmpty() ? "" : payload.entries().get(0).describe());
         context.enqueueWork(() -> dev.upgears.arena.client.ArenaClient.setKillFeed(payload));
+    }
+
+    private static void handleHitFeedback(HitFeedback payload, IPayloadContext context) {
+        if (net.neoforged.fml.loading.FMLEnvironment.dist != net.neoforged.api.distmarker.Dist.CLIENT) return;
+        context.enqueueWork(() -> dev.upgears.arena.client.HitFeedback.push(payload.headshot(), payload.killed()));
     }
 
     private static void handleHudPreview(HudPreview payload, IPayloadContext context) {

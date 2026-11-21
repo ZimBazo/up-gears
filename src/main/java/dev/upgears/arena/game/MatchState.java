@@ -484,6 +484,16 @@ public final class MatchState {
         if (!isRunning() || !isParticipant(victim) || !isParticipant(attacker) || team(victim) == team(attacker)) return;
         pendingGunHits.put(victim, new GunHit(attacker, weaponName == null ? "" : weaponName, gunId,
                 headshot, server.overworld().getGameTime()));
+        // The attacker's client cannot know for sure that the shot registered, so the server is the one
+        // that tells it: hit marker now, and the kill/headshot cue once the victim actually dies.
+        sendHitFeedback(attacker, headshot, false);
+    }
+
+    /** Sends one combat cue to the attacker; only called for live, valid match hits. */
+    private void sendHitFeedback(UUID attackerId, boolean headshot, boolean killed) {
+        ServerPlayer attacker = server.getPlayerList().getPlayer(attackerId);
+        if (attacker == null) return;
+        PacketDistributor.sendToPlayer(attacker, new ArenaPayloads.HitFeedback(headshot, killed));
     }
 
     /** Drops per-player bookkeeping when a participant disconnects mid-match; no packets are sent. */
@@ -536,6 +546,7 @@ public final class MatchState {
         boolean headshot = killerId != null && gunHit != null && gunHit.headshot()
                 && gunHit.attacker().equals(killerId) && now - gunHit.gameTime() <= HEADSHOT_WINDOW_TICKS;
         publishKillFeed(killerId, victim.getUUID(), source, headshot, gunHit);
+        if (killerId != null && !killerId.equals(victim.getUUID())) sendHitFeedback(killerId, headshot, true);
         return new KillResult(killerId, assists, victimTeam);
     }
 

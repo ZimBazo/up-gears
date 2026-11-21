@@ -75,11 +75,32 @@ public final class ArenaCommands {
                                 .then(Commands.argument("seconds", IntegerArgumentType.integer(1, 3600))
                                         .executes(context -> debugLoadout(context.getSource(),
                                                 IntegerArgumentType.getInteger(context, "seconds")))))
+                        .then(Commands.literal("hit")
+                                .executes(context -> debugHit(context.getSource().getPlayerOrException(), false, false))
+                                .then(Commands.argument("headshot", BoolArgumentType.bool())
+                                        .executes(context -> debugHit(context.getSource().getPlayerOrException(),
+                                                BoolArgumentType.getBool(context, "headshot"), false))
+                                        .then(Commands.argument("killed", BoolArgumentType.bool())
+                                                .executes(context -> debugHit(context.getSource().getPlayerOrException(),
+                                                        BoolArgumentType.getBool(context, "headshot"),
+                                                        BoolArgumentType.getBool(context, "killed"))))))
                         .then(Commands.literal("hud")
                                 .executes(context -> debugHud(context.getSource(), HUD_PREVIEW_SECONDS))
                                 .then(Commands.argument("seconds", IntegerArgumentType.integer(1, 3600))
                                         .executes(context -> debugHud(context.getSource(),
                                                 IntegerArgumentType.getInteger(context, "seconds")))))));
+    }
+
+    /**
+     * Operator-only combat cue: plays the hit marker and its sound without needing a second player, so the
+     * whole server -> client path can be checked in game with {@code /arena debug hit true true}.
+     */
+    private static int debugHit(ServerPlayer player, boolean headshot, boolean killed) {
+        net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
+                new dev.upgears.arena.network.ArenaPayloads.HitFeedback(headshot, killed));
+        player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                "Hit feedback: headshot=" + headshot + " killed=" + killed), false);
+        return 1;
     }
 
     static TeamSide parseTeam(String name) {

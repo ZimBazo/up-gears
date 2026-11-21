@@ -19,6 +19,8 @@ public final class UpGearsArena {
         SpawnMarkerBlocks.ITEMS.register(modEventBus);
         SpawnMarkerBlocks.TABS.register(modEventBus);
         modContainer.registerConfig(ModConfig.Type.COMMON, ArenaConfig.SPEC);
+        // Client-only HUD options live in their own file so a server never generates them.
+        modContainer.registerConfig(ModConfig.Type.CLIENT, ArenaClientConfig.SPEC);
         modEventBus.addListener(ArenaPayloads::register);
         NeoForge.EVENT_BUS.register(ArenaEvents.class);
         NeoForge.EVENT_BUS.register(ArenaCommands.class);
