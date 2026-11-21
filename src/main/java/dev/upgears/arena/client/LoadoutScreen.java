@@ -1,7 +1,8 @@
 package dev.upgears.arena.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import dev.upgears.arena.ArenaClientConfig;
+import dev.upgears.arena.client.ui.HudPalette;
+import dev.upgears.arena.client.ui.HudPanel;
 import dev.upgears.arena.game.LoadoutCategory;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -24,25 +25,16 @@ import java.util.List;
  * except a short fade-in, so the screen cannot disagree with what the player picked.</p>
  */
 public final class LoadoutScreen extends Screen {
-    private static final int BACKDROP = 0xD8080C14;
-    private static final int PANEL_FILL = 0xF50E1622;
-    private static final int PANEL_OUTLINE = 0x2AFFFFFF;
-    private static final int BRACKET = 0xB357B8FF;
-    private static final int SEPARATOR = 0x22FFFFFF;
-    private static final int TAB_FILL = 0xFF141B27;
-    private static final int TAB_HOVER = 0xFF1E2836;
+    private static final int BACKDROP = HudPalette.BACKDROP;
+    private static final int PANEL_FILL = HudPalette.PANEL;
+    private static final int TAB_FILL = HudPalette.PANEL_RAISED;
+    private static final int TAB_HOVER = HudPalette.HOVER;
     private static final int TAB_ACTIVE = 0xFF3C6E9E;
-    private static final int CARD_FILL = 0xFF141B27;
-    private static final int CARD_HOVER = 0xFF1B2431;
+    private static final int CARD_FILL = HudPalette.PANEL_RAISED;
+    private static final int CARD_HOVER = HudPalette.HOVER;
     private static final int CARD_PICKED = 0xFF17301F;
-    private static final int CARD_CURSOR = 0xFF57B8FF;
-    private static final int PICKED_ACCENT = 0xFF4FD48A;
-    private static final int TEXT = 0xFFF2F6FC;
-    private static final int MUTED = 0xFF9FB2C8;
-    private static final int ACCENT = 0xFF57B8FF;
+    private static final int PICKED_ACCENT = HudPalette.GOOD;
 
-    private static final int BRACKET_ARM = 12;
-    private static final int BRACKET_THICKNESS = 2;
     private static final long FADE_IN_MS = 160L;
 
     private final LoadoutSession session = ArenaClient.loadoutSession();
@@ -107,12 +99,15 @@ public final class LoadoutScreen extends Screen {
 
     private void draw(GuiGraphics graphics, int mouseX, int mouseY) {
         float fade = fade();
-        graphics.fill(0, 0, width, height, withAlpha(BACKDROP, fade));
+        graphics.fill(0, 0, width, height, HudPalette.alpha(BACKDROP, fade));
 
         LoadoutLayout.Rect panel = layout.panel();
-        graphics.fill(panel.x(), panel.y(), panel.right(), panel.bottom(), withAlpha(PANEL_FILL, fade));
-        outline(graphics, panel, withAlpha(PANEL_OUTLINE, fade));
-        drawCornerBrackets(graphics, panel, withAlpha(BRACKET, fade));
+        HudPanel.fill(graphics, panel.x(), panel.y(), panel.width(), panel.height(),
+                HudPalette.alpha(PANEL_FILL, fade));
+        HudPanel.outline(graphics, panel.x(), panel.y(), panel.width(), panel.height(),
+                HudPalette.alpha(HudPalette.HAIRLINE, fade));
+        HudPanel.cornerBrackets(graphics, panel.x(), panel.y(), panel.width(), panel.height(),
+                HudPalette.alpha(HudPalette.ACCENT, fade));
 
         drawHeader(graphics, fade);
         drawTabs(graphics, mouseX, mouseY, fade);
@@ -134,15 +129,15 @@ public final class LoadoutScreen extends Screen {
         graphics.pose().pushPose();
         graphics.pose().translate(header.x(), header.y() + 2.0F, 0.0F);
         graphics.pose().scale(1.4F, 1.4F, 1.0F);
-        graphics.drawString(font, title, 0, 0, withAlpha(TEXT, fade), true);
+        graphics.drawString(font, title, 0, 0, HudPalette.alpha(HudPalette.TEXT, fade), true);
         graphics.pose().popPose();
 
         String timer = Component.translatable("upgearsarena.loadout.timer", session.secondsRemaining()).getString();
         graphics.drawString(font, timer, header.right() - font.width(timer), header.y() + 6,
-                withAlpha(MUTED, fade), false);
+                HudPalette.alpha(HudPalette.MUTED, fade), false);
 
         int lineY = header.bottom() + 2;
-        graphics.fill(header.x(), lineY, header.right(), lineY + 1, withAlpha(SEPARATOR, fade));
+        HudPanel.separator(graphics, header.x(), lineY, header.width(), HudPalette.alpha(HudPalette.SEPARATOR, fade));
     }
 
     private void drawTabs(GuiGraphics graphics, int mouseX, int mouseY, float fade) {
@@ -152,13 +147,18 @@ public final class LoadoutScreen extends Screen {
             boolean activeTab = tabs.get(index).equals(session.activeTab());
             boolean hovered = rect.contains(mouseX, mouseY);
             int fill = activeTab ? TAB_ACTIVE : hovered ? TAB_HOVER : TAB_FILL;
-            graphics.fill(rect.x(), rect.y(), rect.right(), rect.bottom(), withAlpha(fill, fade));
-            if (hovered && !activeTab) outline(graphics, rect, withAlpha(0x40FFFFFF, fade));
+            HudPanel.fill(graphics, rect.x(), rect.y(), rect.width(), rect.height(), HudPalette.alpha(fill, fade));
+            if (hovered && !activeTab) {
+                HudPanel.outline(graphics, rect.x(), rect.y(), rect.width(), rect.height(),
+                        HudPalette.alpha(0xFFFFFF, 0.25F * fade));
+            }
             String label = tabLabel(tabs.get(index));
             graphics.drawString(font, label, rect.x() + (rect.width() - font.width(label)) / 2,
-                    rect.y() + (rect.height() - 8) / 2, withAlpha(activeTab ? TEXT : MUTED, fade), false);
+                    rect.y() + (rect.height() - 8) / 2,
+                    HudPalette.alpha(activeTab ? HudPalette.TEXT : HudPalette.MUTED, fade), false);
             if (activeTab) {
-                graphics.fill(rect.x(), rect.bottom() - 2, rect.right(), rect.bottom(), withAlpha(ACCENT, fade));
+                HudPanel.fill(graphics, rect.x(), rect.bottom() - 2, rect.width(), 2,
+                        HudPalette.alpha(HudPalette.ACCENT, fade));
             }
         }
     }
@@ -169,7 +169,7 @@ public final class LoadoutScreen extends Screen {
             String empty = Component.translatable("upgearsarena.loadout.empty").getString();
             LoadoutLayout.Rect viewport = layout.gridViewport();
             graphics.drawString(font, empty, viewport.x() + 4,
-                    viewport.y() + (viewport.height() - 8) / 2, withAlpha(MUTED, fade), false);
+                    viewport.y() + (viewport.height() - 8) / 2, HudPalette.alpha(HudPalette.MUTED, fade), false);
             return;
         }
         for (int index = 0; index < items.size(); index++) {
@@ -188,14 +188,17 @@ public final class LoadoutScreen extends Screen {
         boolean cursor = index == session.cursor();
         boolean hovered = rect.contains(mouseX, mouseY);
         int fill = picked ? CARD_PICKED : hovered ? CARD_HOVER : CARD_FILL;
-        graphics.fill(rect.x(), rect.y(), rect.right(), rect.bottom(), withAlpha(fill, fade));
+        HudPanel.fill(graphics, rect.x(), rect.y(), rect.width(), rect.height(), HudPalette.alpha(fill, fade));
         if (picked) {
-            graphics.fill(rect.x(), rect.y(), rect.x() + 3, rect.bottom(), withAlpha(PICKED_ACCENT, fade));
+            HudPanel.accentBar(graphics, rect.x(), rect.y(), rect.height(), 3,
+                    HudPalette.alpha(PICKED_ACCENT, fade));
         }
         if (cursor) {
-            outline(graphics, rect, withAlpha(CARD_CURSOR, fade));
+            HudPanel.outline(graphics, rect.x(), rect.y(), rect.width(), rect.height(),
+                    HudPalette.alpha(HudPalette.ACCENT, fade));
         } else if (hovered && !picked) {
-            outline(graphics, rect, withAlpha(0x33FFFFFF, fade));
+            HudPanel.outline(graphics, rect.x(), rect.y(), rect.width(), rect.height(),
+                    HudPalette.alpha(0xFFFFFF, 0.2F * fade));
         }
 
         // Wide cards read better as "silhouette on the left, text on the right" than as a tall stack.
@@ -210,23 +213,25 @@ public final class LoadoutScreen extends Screen {
         if (picked) textWidth = Math.max(0, textWidth - 14); // leave room for the tick
         int nameY = rect.y() + (rect.height() - 22) / 2;
         graphics.drawString(font, fit(Component.translatable(item.nameKey()).getString(), textWidth),
-                textX, nameY, withAlpha(TEXT, fade), false);
+                textX, nameY, HudPalette.alpha(HudPalette.TEXT, fade), false);
         graphics.drawString(font, fit(metaLine(item), textWidth), textX, nameY + 13,
-                withAlpha(MUTED, fade), false);
+                HudPalette.alpha(HudPalette.MUTED, fade), false);
 
         if (picked) {
             String mark = "\u2713";
             graphics.drawString(font, mark, rect.right() - pad - font.width(mark), nameY,
-                    withAlpha(PICKED_ACCENT, fade), true);
+                    HudPalette.alpha(PICKED_ACCENT, fade), true);
         }
     }
 
     private void drawScrollbar(GuiGraphics graphics, float fade) {
         LoadoutLayout.Rect track = layout.scrollbarTrack();
         if (track.width() <= 0 || layout.maxScroll() <= 0) return;
-        graphics.fill(track.x(), track.y(), track.right(), track.bottom(), withAlpha(0x22FFFFFF, fade));
+        HudPanel.fill(graphics, track.x(), track.y(), track.width(), track.height(),
+                HudPalette.alpha(HudPalette.SEPARATOR, fade));
         LoadoutLayout.Rect thumb = layout.scrollbarThumb();
-        graphics.fill(thumb.x(), thumb.y(), thumb.right(), thumb.bottom(), withAlpha(ACCENT, fade));
+        HudPanel.fill(graphics, thumb.x(), thumb.y(), thumb.width(), thumb.height(),
+                HudPalette.alpha(HudPalette.ACCENT, fade));
     }
 
     private void drawFooter(GuiGraphics graphics, float fade) {
@@ -234,7 +239,7 @@ public final class LoadoutScreen extends Screen {
         String hints = Component.translatable(session.selectedId().isEmpty()
                 ? "upgearsarena.loadout.hint" : "upgearsarena.loadout.selected.hint").getString();
         graphics.drawString(font, fit(hints, footer.width() - 4), footer.x(), footer.y(),
-                withAlpha(MUTED, fade), false);
+                HudPalette.alpha(HudPalette.MUTED, fade), false);
     }
 
     /** Short calibre label plus magazine size and fire modes; the ammo name is stripped of its colours. */
@@ -278,38 +283,11 @@ public final class LoadoutScreen extends Screen {
         return font.plainSubstrByWidth(text, limit) + ellipsis;
     }
 
-    private void outline(GuiGraphics graphics, LoadoutLayout.Rect rect, int color) {
-        graphics.fill(rect.x(), rect.y(), rect.right(), rect.y() + 1, color);
-        graphics.fill(rect.x(), rect.bottom() - 1, rect.right(), rect.bottom(), color);
-        graphics.fill(rect.x(), rect.y(), rect.x() + 1, rect.bottom(), color);
-        graphics.fill(rect.right() - 1, rect.y(), rect.right(), rect.bottom(), color);
-    }
-
-    /** Four open "L" brackets, the Modern HUD panel accent, so the panel is framed without a heavy border. */
-    private void drawCornerBrackets(GuiGraphics graphics, LoadoutLayout.Rect rect, int color) {
-        int arm = Math.min(BRACKET_ARM, Math.min(rect.width(), rect.height()) / 3);
-        int thickness = BRACKET_THICKNESS;
-        // top-left, top-right, bottom-left, bottom-right
-        graphics.fill(rect.x(), rect.y(), rect.x() + arm, rect.y() + thickness, color);
-        graphics.fill(rect.x(), rect.y(), rect.x() + thickness, rect.y() + arm, color);
-        graphics.fill(rect.right() - arm, rect.y(), rect.right(), rect.y() + thickness, color);
-        graphics.fill(rect.right() - thickness, rect.y(), rect.right(), rect.y() + arm, color);
-        graphics.fill(rect.x(), rect.bottom() - thickness, rect.x() + arm, rect.bottom(), color);
-        graphics.fill(rect.x(), rect.bottom() - arm, rect.x() + thickness, rect.bottom(), color);
-        graphics.fill(rect.right() - arm, rect.bottom() - thickness, rect.right(), rect.bottom(), color);
-        graphics.fill(rect.right() - thickness, rect.bottom() - arm, rect.right(), rect.bottom(), color);
-    }
-
     private float fade() {
         long elapsed = System.currentTimeMillis() - openedAt;
         if (elapsed >= FADE_IN_MS) return 1.0F;
         float progress = (float) elapsed / FADE_IN_MS;
         return 1.0F - (1.0F - progress) * (1.0F - progress);
-    }
-
-    private static int withAlpha(int argb, float factor) {
-        int alpha = Math.round(((argb >>> 24) & 0xFF) * Math.max(0.0F, Math.min(1.0F, factor)));
-        return (alpha << 24) | (argb & 0x00FFFFFF);
     }
 
     @Override

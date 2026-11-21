@@ -37,5 +37,14 @@
   "key.upgearsarena.loadout_quick_9": "Быстрый выбор оружия 9",
   "upgearsarena.loadout.category.dmr": "Самозарядные",
   "upgearsarena.loadout.category.rpg": "Гранатомёты",
-  "upgearsarena.loadout.category.mg": "Пулемёты"
+  "upgearsarena.loadout.category.mg": "Пулемёты",
+  "upgearsarena.hud.team.blue": "Синие",
+  "upgearsarena.hud.team.red": "Красные",
+  "upgearsarena.hud.scoreboard.blue": "СИНЯЯ КОМАНДА",
+  "upgearsarena.hud.scoreboard.red": "КРАСНАЯ КОМАНДА",
+  "upgearsarena.hud.scoreboard.players": "ИГРОК",
+  "upgearsarena.hud.scoreboard.stats": "У / С / А",
+  "upgearsarena.hud.results.draw": "НИЧЬЯ",
+  "upgearsarena.hud.results.blue": "ПОБЕДИЛА СИНЯЯ КОМАНДА",
+  "upgearsarena.hud.results.red": "ПОБЕДИЛА КРАСНАЯ КОМАНДА"
 }

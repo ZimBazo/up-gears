@@ -1,12 +1,15 @@
 package dev.upgears.arena.client;
 
 import dev.upgears.arena.UpGearsArena;
+import dev.upgears.arena.client.ui.HudPalette;
+import dev.upgears.arena.client.ui.HudPanel;
 import dev.upgears.arena.network.ArenaPayloads;
 import dev.upgears.arena.network.LoadoutOption;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -39,6 +42,17 @@ public final class ArenaClient {
      * icons, which is why icons used to look low next to the names.
      */
     private static final int TEXT_GLYPH_HEIGHT = 8;
+    private static final int SCORE_PANEL_WIDTH = 216;
+    private static final int SCORE_PANEL_HEIGHT = 40;
+    private static final int SCORE_PANEL_TOP = 8;
+    private static final int SCORE_PANEL_PADDING = 8;
+    private static final int SCORE_BLOCK_WIDTH = 70;
+    private static final int SCOREBOARD_MAX_WIDTH = 560;
+    private static final int SCOREBOARD_TOP = 44;
+    private static final int SCOREBOARD_ROW_HEIGHT = 12;
+    private static final int SCOREBOARD_PADDING = 10;
+    private static final int SCOREBOARD_HEADER_HEIGHT = 36;
+    private static final int SCOREBOARD_COLUMN_GAP = 1;
     private static final int WEAPON_ICON_SIZE = 16;
     /** Target height of a wide weapon silhouette; the row stays 18 px tall either way. */
     private static final int TEXTURE_ICON_HEIGHT = 10;
@@ -72,8 +86,8 @@ public final class ArenaClient {
     private static final int SKELETON_TEXTURE_WIDTH = 64;
     private static final int SKELETON_TEXTURE_HEIGHT = 32;
     private static final int KILLER_FALLBACK_COLOR = 0xFFE8EEF6;
-    private static final int BLUE_NAME_COLOR = 0xFF5AA9FF;
-    private static final int RED_NAME_COLOR = 0xFFFF6B6B;
+    private static final int BLUE_NAME_COLOR = HudPalette.BLUE;
+    private static final int RED_NAME_COLOR = HudPalette.RED;
     private static final int WEAPON_COLOR = 0xFFC4CDD8;
     private static final KeyMapping PREVIOUS = new KeyMapping("key.upgearsarena.loadout_previous", 263, KeyMapping.CATEGORY_GAMEPLAY);
     private static final KeyMapping NEXT = new KeyMapping("key.upgearsarena.loadout_next", 262, KeyMapping.CATEGORY_GAMEPLAY);
@@ -377,12 +391,69 @@ public final class ArenaClient {
 
     private static void renderMatchHudPanel(net.minecraft.client.gui.GuiGraphics graphics, Minecraft minecraft) {
         int center = graphics.guiWidth() / 2;
-        int seconds = matchHud.secondsRemaining();
+        int x = center - SCORE_PANEL_WIDTH / 2;
+        int y = SCORE_PANEL_TOP;
+        int seconds = Math.max(0, matchHud.secondsRemaining());
         String time = String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
-        graphics.fill(center - 95, 8, center + 95, 38, 0xB0101722);
-        graphics.drawCenteredString(minecraft.font, "СИНИЕ " + matchHud.blueKills(), center - 58, 13, 0xFF55AAFF);
-        graphics.drawCenteredString(minecraft.font, time, center, 13, 0xFFFFFFFF);
-        graphics.drawCenteredString(minecraft.font, "КРАСНЫЕ " + matchHud.redKills(), center + 65, 13, 0xFFFF6666);
+
+        // Dense fill so the TaCZ ammo counter cannot bleed through the score.
+        HudPanel.panel(graphics, x, y, SCORE_PANEL_WIDTH, SCORE_PANEL_HEIGHT, HudPalette.PANEL,
+                HudPalette.alpha(HudPalette.ACCENT, 0.65F));
+
+        drawTeamScore(graphics, minecraft, x + SCORE_PANEL_PADDING, y + 7, true, matchHud.blueKills());
+        drawTeamScore(graphics, minecraft, x + SCORE_PANEL_WIDTH - SCORE_PANEL_PADDING - SCORE_BLOCK_WIDTH,
+                y + 7, false, matchHud.redKills());
+
+        int dividerTop = y + 6;
+        int dividerHeight = SCORE_PANEL_HEIGHT - 14;
+        HudPanel.fill(graphics, x + SCORE_PANEL_PADDING + SCORE_BLOCK_WIDTH + 5, dividerTop, 1, dividerHeight,
+                HudPalette.SEPARATOR);
+        HudPanel.fill(graphics, x + SCORE_PANEL_WIDTH - SCORE_PANEL_PADDING - SCORE_BLOCK_WIDTH - 6, dividerTop,
+                1, dividerHeight, HudPalette.SEPARATOR);
+
+        // Under a minute the clock turns amber, under ten seconds it blinks.
+        int timerColor = seconds <= 10 ? blinkColor() : seconds <= 30 ? HudPalette.WARN : HudPalette.TEXT;
+        drawScaledCentered(graphics, minecraft.font, time, center, y + 11, 1.35F, timerColor);
+
+        int barY = y + SCORE_PANEL_HEIGHT - 3;
+        HudPanel.fill(graphics, x + SCORE_PANEL_PADDING, barY, SCORE_BLOCK_WIDTH, 2,
+                HudPalette.alpha(HudPalette.BLUE, 0.85F));
+        HudPanel.fill(graphics, x + SCORE_PANEL_WIDTH - SCORE_PANEL_PADDING - SCORE_BLOCK_WIDTH, barY,
+                SCORE_BLOCK_WIDTH, 2, HudPalette.alpha(HudPalette.RED, 0.85F));
+        HudPanel.resetShaderColor();
+    }
+
+    /** One team's block inside the score panel: small label over a large kill count. */
+    private static void drawTeamScore(net.minecraft.client.gui.GuiGraphics graphics, Minecraft minecraft,
+                                      int x, int y, boolean blue, int kills) {
+        int color = blue ? HudPalette.BLUE : HudPalette.RED;
+        String label = Component.translatable(blue ? "upgearsarena.hud.team.blue" : "upgearsarena.hud.team.red")
+                .getString();
+        graphics.drawString(minecraft.font, label, x + (SCORE_BLOCK_WIDTH - minecraft.font.width(label)) / 2, y,
+                HudPalette.alpha(HudPalette.MUTED, 1.0F), false);
+        drawScaledCentered(graphics, minecraft.font, Integer.toString(kills),
+                x + SCORE_BLOCK_WIDTH / 2, y + 11, 1.5F, color);
+    }
+
+    /** Alternate amber/transparent so the last ten seconds read as a warning without a flashing block. */
+    private static int blinkColor() {
+        return (System.currentTimeMillis() / 300L) % 2L == 0L ? HudPalette.WARN : HudPalette.alpha(HudPalette.WARN, 0.4F);
+    }
+
+    private static void drawScaled(net.minecraft.client.gui.GuiGraphics graphics,
+                                   net.minecraft.client.gui.Font font, String text, int x, int y,
+                                   float scale, int color) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(x, y, 0.0F);
+        graphics.pose().scale(scale, scale, 1.0F);
+        graphics.drawString(font, text, 0, 0, color, true);
+        graphics.pose().popPose();
+    }
+
+    private static void drawScaledCentered(net.minecraft.client.gui.GuiGraphics graphics,
+                                           net.minecraft.client.gui.Font font, String text, int centerX, int y,
+                                           float scale, int color) {
+        drawScaled(graphics, font, text, centerX - Math.round(font.width(text) * scale / 2.0F), y, scale, color);
     }
 
     /**
@@ -698,43 +769,84 @@ public final class ArenaClient {
     }
 
     private static void renderScoreboard(net.minecraft.client.gui.GuiGraphics graphics, Minecraft minecraft) {
-        int width = Math.min(520, graphics.guiWidth() - 32);
-        int gap = 12;
-        int columnWidth = (width - gap - 24) / 2;
-        int left = (graphics.guiWidth() - width) / 2;
-        int top = 42;
-        int maxRows = Math.max(scoreboard.blue().size(), scoreboard.red().size());
-        int height = Math.min(graphics.guiHeight() - 64, 38 + maxRows * 12);
-        graphics.fill(left, top, left + width, top + height, 0xD0101722);
-        graphics.renderOutline(left, top, width, height, 0xFF8FA9C0);
-        renderTeamColumn(graphics, minecraft, "СИНЯЯ КОМАНДА", scoreboard.blue(), left + 8, top + 8,
-                columnWidth, 0xFF64A9FF);
-        renderTeamColumn(graphics, minecraft, "КРАСНАЯ КОМАНДА", scoreboard.red(),
-                left + 16 + columnWidth + gap, top + 8, columnWidth, 0xFFFF6B6B);
-        if (scoreboard.resultsVisible()) {
-            int center = graphics.guiWidth() / 2;
-            graphics.fill(center - 125, top - 28, center + 125, top - 8, 0xD0101722);
-            graphics.drawCenteredString(minecraft.font,
-                    matchHud.blueKills() == matchHud.redKills() ? "НИЧЬЯ"
-                            : matchHud.blueKills() > matchHud.redKills() ? "ПОБЕДИЛА СИНЯЯ КОМАНДА" : "ПОБЕДИЛА КРАСНАЯ КОМАНДА",
-                    center, top - 23, 0xFFFFFFFF);
+        int guiWidth = graphics.guiWidth();
+        int width = Math.min(SCOREBOARD_MAX_WIDTH, guiWidth - 32);
+        int columnWidth = (width - 2 * SCOREBOARD_PADDING - SCOREBOARD_COLUMN_GAP) / 2;
+        int left = (guiWidth - width) / 2;
+        int top = SCOREBOARD_TOP;
+        int rows = Math.max(1, Math.max(scoreboard.blue().size(), scoreboard.red().size()));
+        int height = Math.min(SCOREBOARD_HEADER_HEIGHT + rows * SCOREBOARD_ROW_HEIGHT + SCOREBOARD_PADDING - 2,
+                graphics.guiHeight() - top - 16);
+
+        HudPanel.panel(graphics, left, top, width, height, HudPalette.PANEL,
+                HudPalette.alpha(HudPalette.ACCENT, 0.55F));
+
+        int blueX = left + SCOREBOARD_PADDING;
+        int redX = left + width - SCOREBOARD_PADDING - columnWidth;
+        renderTeamColumn(graphics, minecraft, true, scoreboard.blue(), blueX, top + 8, columnWidth);
+        renderTeamColumn(graphics, minecraft, false, scoreboard.red(), redX, top + 8, columnWidth);
+
+        HudPanel.fill(graphics, left + width / 2, top + 8, 1, height - 16, HudPalette.SEPARATOR);
+
+        if (scoreboard.resultsVisible()) renderResultsBanner(graphics, minecraft, left, top, width);
+        HudPanel.resetShaderColor();
+    }
+
+    /** Team title, column headers and the player rows; the local player is highlighted. */
+    private static void renderTeamColumn(net.minecraft.client.gui.GuiGraphics graphics, Minecraft minecraft,
+                                         boolean blue, List<ArenaPayloads.TeamPlayer> players, int x, int y,
+                                         int width) {
+        int color = blue ? HudPalette.BLUE : HudPalette.RED;
+        String title = Component.translatable(
+                blue ? "upgearsarena.hud.scoreboard.blue" : "upgearsarena.hud.scoreboard.red").getString();
+        HudPanel.accentBar(graphics, x, y - 1, 10, 2, color);
+        graphics.drawString(minecraft.font, title, x + 5, y, color, true);
+
+        String playersHeader = Component.translatable("upgearsarena.hud.scoreboard.players").getString();
+        String statsHeader = Component.translatable("upgearsarena.hud.scoreboard.stats").getString();
+        int headerY = y + 12;
+        graphics.drawString(minecraft.font, playersHeader, x, headerY, HudPalette.DIM, false);
+        graphics.drawString(minecraft.font, statsHeader, x + width - minecraft.font.width(statsHeader), headerY,
+                HudPalette.DIM, false);
+        HudPanel.separator(graphics, x, headerY + 10, width, HudPalette.SEPARATOR);
+
+        int rowY = headerY + 14;
+        boolean alternate = false;
+        for (ArenaPayloads.TeamPlayer player : players) {
+            boolean local = minecraft.player != null && minecraft.player.getUUID().equals(player.id());
+            if (local) {
+                HudPanel.fill(graphics, x - 3, rowY - 2, width + 4, SCOREBOARD_ROW_HEIGHT,
+                        HudPalette.SELF_ROW);
+                HudPanel.accentBar(graphics, x - 3, rowY - 2, SCOREBOARD_ROW_HEIGHT, 2, color);
+            } else if (alternate) {
+                HudPanel.fill(graphics, x - 3, rowY - 2, width + 4, SCOREBOARD_ROW_HEIGHT,
+                        HudPalette.alpha(0xFFFFFF, 0.035F));
+            }
+            graphics.drawString(minecraft.font, player.name(), x, rowY, color, true);
+            String stats = player.kills() + " / " + player.deaths() + " / " + player.assists();
+            graphics.drawString(minecraft.font, stats, x + width - minecraft.font.width(stats), rowY,
+                    HudPalette.TEXT, false);
+            rowY += SCOREBOARD_ROW_HEIGHT;
+            alternate = !alternate;
         }
     }
 
-    private static void renderTeamColumn(net.minecraft.client.gui.GuiGraphics graphics, Minecraft minecraft,
-                                         String title, List<ArenaPayloads.TeamPlayer> players, int x, int y,
-                                         int width, int color) {
-        graphics.drawString(minecraft.font, title, x, y, color, true);
-        graphics.drawString(minecraft.font, "Игрок       У / С / А", x, y + 14, 0xFFB9C7D8, true);
-        int row = 0;
-        for (ArenaPayloads.TeamPlayer player : players) {
-            int rowY = y + 26 + row++ * 12;
-            boolean local = minecraft.player != null && minecraft.player.getUUID().equals(player.id());
-            if (local) graphics.fill(x - 3, rowY - 2, x + width, rowY + 10, 0x804F6880);
-            graphics.drawString(minecraft.font, player.name(), x, rowY, color, true);
-            String stats = player.kills() + " / " + player.deaths() + " / " + player.assists();
-            graphics.drawString(minecraft.font, stats, x + width - minecraft.font.width(stats), rowY, 0xFFFFFFFF, true);
-        }
+    /** Winner banner sitting just above the scoreboard once the round is over. */
+    private static void renderResultsBanner(net.minecraft.client.gui.GuiGraphics graphics, Minecraft minecraft,
+                                            int left, int top, int width) {
+        boolean draw = matchHud.blueKills() == matchHud.redKills();
+        String key = draw ? "upgearsarena.hud.results.draw"
+                : matchHud.blueKills() > matchHud.redKills() ? "upgearsarena.hud.results.blue"
+                : "upgearsarena.hud.results.red";
+        int accent = draw ? HudPalette.WARN
+                : matchHud.blueKills() > matchHud.redKills() ? HudPalette.BLUE : HudPalette.RED;
+        String text = Component.translatable(key).getString();
+        int bannerWidth = Math.min(width, minecraft.font.width(text) + 32);
+        int x = left + (width - bannerWidth) / 2;
+        int y = top - 28;
+        HudPanel.panel(graphics, x, y, bannerWidth, 20, HudPalette.PANEL, HudPalette.alpha(accent, 0.8F));
+        graphics.drawString(minecraft.font, text, x + (bannerWidth - minecraft.font.width(text)) / 2, y + 6,
+                accent, true);
     }
 
     private ArenaClient() { throw new IllegalStateException("Client mod entrypoint"); }

@@ -37,5 +37,14 @@
   "key.upgearsarena.loadout_quick_9": "Quick pick weapon 9",
   "upgearsarena.loadout.category.dmr": "DMRs",
   "upgearsarena.loadout.category.rpg": "Launchers",
-  "upgearsarena.loadout.category.mg": "Machine guns"
+  "upgearsarena.loadout.category.mg": "Machine guns",
+  "upgearsarena.hud.team.blue": "Blue",
+  "upgearsarena.hud.team.red": "Red",
+  "upgearsarena.hud.scoreboard.blue": "BLUE TEAM",
+  "upgearsarena.hud.scoreboard.red": "RED TEAM",
+  "upgearsarena.hud.scoreboard.players": "PLAYER",
+  "upgearsarena.hud.scoreboard.stats": "K / D / A",
+  "upgearsarena.hud.results.draw": "DRAW",
+  "upgearsarena.hud.results.blue": "BLUE TEAM WINS",
+  "upgearsarena.hud.results.red": "RED TEAM WINS"
 }
