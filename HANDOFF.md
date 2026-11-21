@@ -215,7 +215,40 @@ columnPitch = cardWidth + CARD_GAP
 
 ---
 
-## 10. История решений (git)
+## 10. Эталон для сверки: TACZ Modern Hud
+
+Мод-референс по HUD и боевой обратной связи. **Только для чтения и сверки идей.**
+
+```bash
+git clone --depth 1 https://github.com/AquaticShelter/TACModernHud.git /tmp/tacz-modern-hud
+```
+
+- Лицензия **LGPL-3.0**: код копировать нельзя, порт отклонён осознанно (см. `PLAN.md`). Своя реализация
+  по мотивам — можно, с пометкой в `PLAN.md`, что именно взято.
+- Это **Forge 1.20.1**: `IGuiOverlay` + `RegisterGuiOverlaysEvent`, `SimpleChannel`, `ForgeConfigSpec`,
+  `DistExecutor`. В нашем NeoForge 1.21.1 всё иначе (`RegisterGuiLayersEvent`, `CustomPacketPayload`,
+  `ModConfigSpec`, `FMLEnvironment.dist`) — читать с поправкой на API, а не копировать вызовы.
+- Это HUD-мод, **логики матча там нет**: ни команд, ни спавнов, ни килфида, ни выбора комплекта. Сверять
+  имеет смысл только визуал и обратную связь.
+
+Что смотреть (файл → чему учит):
+
+| Файл в `src/main/java/cc/xypp/modernhud/` | Урок |
+|---|---|
+| `client/HudPanel.java` | плоская заливка с прозрачностью, скобки `CORNERS`/`FULL`/`DOTS`, обязательный сброс `RenderSystem` цвета шейдера перед заливкой |
+| `config/ElementStyle.java` | какие ручки выносить в конфиг: цвет, прозрачность, стиль и длина скобок, `outset`, `fadeInMs`/`fadeOutMs` |
+| `client/HudScale.java` | масштабирование HUD вокруг якоря (у нас идея уже реализована в `client/HudScale.java`) |
+| `client/HudBatch.java` | батчинг GUI-квадов через `GuiGraphics.drawManaged` |
+| `client/PixelDraw.java`, `client/SoftDraw.java` | примитивы: линии, рамки, скругления — что стоит завести у себя |
+| `client/Ease.java`, `client/EasedAnimator.java` | кривые и простые аниматоры для появления/исчезновения |
+| `client/HitIndicatorEntry.java`, `client/HitIndicatorType.java`, `client/ClientHitIndicatorEvents.java`, `network/AddHitIndicatorPacket.java` | как сервер сообщает попадание и как клиент это рисует (у нас: `ArenaPayloads.HitFeedback` + `HitFeedbackState`) |
+| `client/gui/HudEditorScreen.java` | экран перетаскивания HUD-элементов (у нас не сделано) |
+| `client/compat/TaczCompat.java` | как аккуратно выключать чужой HUD (рефлексия, без жёсткой зависимости) |
+| `config/*.java` | как раскладывать клиентские настройки по файлам и группам |
+
+Правило: сверяться с эталоном — да; копировать файлы, классы и структуру пакетов — нет.
+
+## 11. История решений (git)
 
 ```
 db1519e Replace the loadout picker with a hand-drawn screen; drop LDLib2
@@ -229,7 +262,7 @@ d2bffa8 Size the loadout panel in pixels
 
 ---
 
-## 11. Как работать (и как не сломать)
+## 12. Как работать (и как не сломать)
 
 - Одна задача — одна проверяемая правка; после неё `./gradlew build`.
 - Чистую логику (модели, тайминги, геометрию) держать без Minecraft-импортов и покрывать тестами — так
