@@ -63,8 +63,21 @@ public final class ArenaClient {
     private static final int SCOREBOARD_MAX_WIDTH = 560;
     private static final int SCOREBOARD_TOP = 44;
     private static final int SCOREBOARD_ROW_HEIGHT = 12;
-    private static final int SCOREBOARD_PADDING = 10;
-    private static final int SCOREBOARD_HEADER_HEIGHT = 36;
+    /** Side padding of the board and of every column inside it. */
+    private static final int SCOREBOARD_PADDING = 12;
+    /** Top and bottom padding are the same, so the content block sits optically centred. */
+    private static final int SCOREBOARD_TOP_PADDING = 10;
+    private static final int SCOREBOARD_BOTTOM_PADDING = 10;
+    /** Every vertical gap inside the header block (title, column header, rule) is this size. */
+    private static final int SCOREBOARD_GAP = 4;
+    /** Highlight bleed of a row past its column, so the strip does not touch the text. */
+    private static final int SCOREBOARD_ROW_BLEED = 6;
+    /**
+     * Distance from the panel's top edge to the first row highlight: top padding + title line + gap +
+     * column header line + gap + rule + gap.
+     */
+    private static final int SCOREBOARD_HEADER_HEIGHT = SCOREBOARD_TOP_PADDING + TEXT_GLYPH_HEIGHT + SCOREBOARD_GAP
+            + TEXT_GLYPH_HEIGHT + SCOREBOARD_GAP + 1 + SCOREBOARD_GAP;
     private static final int SCOREBOARD_COLUMN_GAP = 16;
     /** Clearance between the scaled HUD strip above and the Tab board or its results banner. */
     private static final int SCOREBOARD_HUD_GAP = 6;
@@ -570,29 +583,37 @@ public final class ArenaClient {
      * Superb Warfare gun icons, TaCZ per-gun HUD silhouettes, then the plain item icon.
      */
     private record WeaponIcon(ItemStack stack, ResourceLocation texture, int textureWidth, int textureHeight,
-                              int width, int height) {
-        static final WeaponIcon NONE = new WeaponIcon(ItemStack.EMPTY, null, 0, 0, 0, 0);
+                              int width, int height, float u0, float v0, float u1, float v1) {
+        static final WeaponIcon NONE = new WeaponIcon(ItemStack.EMPTY, null, 0, 0, 0, 0, 0.0F, 0.0F, 1.0F, 1.0F);
 
         boolean present() {
             return texture != null || (stack != null && !stack.isEmpty());
         }
 
         static WeaponIcon ofItem(ItemStack stack) {
-            return new WeaponIcon(stack, null, 0, 0, WEAPON_ICON_SIZE, WEAPON_ICON_SIZE);
+            return new WeaponIcon(stack, null, 0, 0, WEAPON_ICON_SIZE, WEAPON_ICON_SIZE,
+                    0.0F, 0.0F, 1.0F, 1.0F);
         }
 
         static WeaponIcon ofTexture(ResourceLocation texture, int textureWidth, int textureHeight) {
-            return ofTexture(texture, textureWidth, textureHeight, TEXTURE_ICON_HEIGHT);
+            return ofTexture(texture, textureWidth, textureHeight, TEXTURE_ICON_HEIGHT,
+                    0.0F, 0.0F, 1.0F, 1.0F);
         }
 
         static WeaponIcon ofTexture(ResourceLocation texture, int textureWidth, int textureHeight, int targetHeight) {
+            return ofTexture(texture, textureWidth, textureHeight, targetHeight, 0.0F, 0.0F, 1.0F, 1.0F);
+        }
+
+        static WeaponIcon ofTexture(ResourceLocation texture, int textureWidth, int textureHeight, int targetHeight,
+                                    float u0, float v0, float u1, float v1) {
             int height = targetHeight;
             int width = Math.max(1, Math.round(textureWidth * (float) height / textureHeight));
             if (width > TEXTURE_ICON_MAX_WIDTH) {
                 width = TEXTURE_ICON_MAX_WIDTH;
                 height = Math.max(1, Math.round(textureHeight * (float) width / textureWidth));
             }
-            return new WeaponIcon(ItemStack.EMPTY, texture, textureWidth, textureHeight, width, height);
+            return new WeaponIcon(ItemStack.EMPTY, texture, textureWidth, textureHeight, width, height,
+                    u0, v0, u1, v1);
         }
 
         void draw(net.minecraft.client.gui.GuiGraphics graphics, int x, int y, float alpha) {
@@ -603,7 +624,7 @@ public final class ArenaClient {
             // Drawn as a quad with per-vertex alpha so the silhouette fades exactly like the text. A
             // plain blit plus shader colour does not work here: GUI blits batch their vertices and the
             // colour modulator is applied at flush time, after we already reset it.
-            drawIconQuad(graphics, texture, x, y, width, height, 0.0F, 0.0F, 1.0F, 1.0F, alpha);
+            drawIconQuad(graphics, texture, x, y, width, height, u0, v0, u1, v1, alpha);
         }
     }
 
@@ -695,7 +716,13 @@ public final class ArenaClient {
                 var image = com.mojang.blaze3d.platform.NativeImage.read(stream);
                 try {
                     if (image.getWidth() <= 0 || image.getHeight() <= 0) return null;
-                    return WeaponIcon.ofTexture(texture, image.getWidth(), image.getHeight(), targetHeight);
+                    IconCrop crop = cropOf(image);
+                    float imageWidth = image.getWidth();
+                    float imageHeight = image.getHeight();
+                    return WeaponIcon.ofTexture(texture, crop.width(), crop.height(), targetHeight,
+                            crop.x() / imageWidth, crop.y() / imageHeight,
+                            (crop.x() + crop.width()) / imageWidth,
+                            (crop.y() + crop.height()) / imageHeight);
                 } finally {
                     image.close();
                 }
@@ -703,6 +730,37 @@ public final class ArenaClient {
         } catch (java.io.IOException | RuntimeException ignored) {
             return null;
         }
+    }
+
+    /**
+     * Bounds of the pixels that actually paint something. TaCZ and Superb Warfare gun PNGs are padded with
+     * a wide transparent margin, so fitting the whole image left a visible gap before the silhouette; the
+     * quad now samples only the opaque part and the laid-out width matches what the player sees.
+     */
+    private static IconCrop cropOf(com.mojang.blaze3d.platform.NativeImage image) {
+        int minX = image.getWidth();
+        int minY = image.getHeight();
+        int maxX = -1;
+        int maxY = -1;
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                if (((image.getPixelRGBA(x, y) >>> 24) & 0xFF) > 8) {
+                    if (x < minX) minX = x;
+                    if (y < minY) minY = y;
+                    if (x > maxX) maxX = x;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        if (maxX < minX || maxY < minY) {
+            // Fully transparent or unreadable: fall back to the whole image instead of a zero-size quad.
+            return new IconCrop(0, 0, image.getWidth(), image.getHeight());
+        }
+        return new IconCrop(minX, minY, maxX - minX + 1, maxY - minY + 1);
+    }
+
+    /** Opaque region of an icon texture, in image pixels. */
+    private record IconCrop(int x, int y, int width, int height) {
     }
 
     /** Skeleton face marker drawn before the victim name for headshot kills. */
@@ -791,14 +849,16 @@ public final class ArenaClient {
         int top = Math.max(SCOREBOARD_TOP, HudScale.height(dev.upgears.arena.ArenaClientConfig.hudScale(),
                 SCORE_PANEL_TOP + SCORE_PANEL_HEIGHT) + SCOREBOARD_HUD_GAP) + headerSpace;
         int rows = Math.max(1, Math.max(scoreboard.blue().size(), scoreboard.red().size()));
-        int height = Math.min(SCOREBOARD_HEADER_HEIGHT + rows * SCOREBOARD_ROW_HEIGHT + SCOREBOARD_PADDING - 2,
+        int height = Math.min(
+                SCOREBOARD_HEADER_HEIGHT + rows * SCOREBOARD_ROW_HEIGHT + SCOREBOARD_BOTTOM_PADDING,
                 graphics.guiHeight() - top - 16);
         // On a short screen the panel height is clamped, so only the rows that actually fit are drawn.
         int visibleRows = Math.max(1,
                 (height - SCOREBOARD_HEADER_HEIGHT) / SCOREBOARD_ROW_HEIGHT);
 
         if (scoreboard.resultsVisible()) {
-            renderResultsHeader(graphics, minecraft, left, top - RESULTS_HEADER_HEIGHT - SCOREBOARD_HUD_GAP, width);
+            renderResultsHeader(graphics, minecraft, left, top - RESULTS_HEADER_HEIGHT - SCOREBOARD_HUD_GAP,
+                    width);
         }
 
         HudPanel.panel(graphics, left, top, width, height, HudPalette.PANEL,
@@ -807,47 +867,52 @@ public final class ArenaClient {
         int blueX = left + SCOREBOARD_PADDING;
         int redX = left + width - SCOREBOARD_PADDING - columnWidth;
         ArenaPayloads.TeamPlayer mvp = mvp();
-        renderTeamColumn(graphics, minecraft, true, scoreboard.blue(), blueX, top + 8, columnWidth, visibleRows, mvp);
-        renderTeamColumn(graphics, minecraft, false, scoreboard.red(), redX, top + 8, columnWidth, visibleRows, mvp);
+        renderTeamColumn(graphics, minecraft, true, scoreboard.blue(), blueX, top, columnWidth, visibleRows, mvp);
+        renderTeamColumn(graphics, minecraft, false, scoreboard.red(), redX, top, columnWidth, visibleRows, mvp);
 
-        HudPanel.fill(graphics, left + width / 2, top + 8, 1, height - 16, HudPalette.SEPARATOR);
+        HudPanel.fill(graphics, left + width / 2, top + SCOREBOARD_TOP_PADDING, 1,
+                height - SCOREBOARD_TOP_PADDING - SCOREBOARD_BOTTOM_PADDING, HudPalette.SEPARATOR);
 
         HudPanel.resetShaderColor();
     }
 
     /** Team title, column headers and the player rows; the local player is highlighted. */
     private static void renderTeamColumn(net.minecraft.client.gui.GuiGraphics graphics, Minecraft minecraft,
-                                         boolean blue, List<ArenaPayloads.TeamPlayer> players, int x, int y,
+                                         boolean blue, List<ArenaPayloads.TeamPlayer> players, int x, int boardTop,
                                          int width, int visibleRows, ArenaPayloads.TeamPlayer mvp) {
         int color = blue ? HudPalette.BLUE : HudPalette.RED;
+        int titleY = boardTop + SCOREBOARD_TOP_PADDING;
         String title = Component.translatable(
                 blue ? "upgearsarena.hud.scoreboard.blue" : "upgearsarena.hud.scoreboard.red").getString();
-        HudPanel.accentBar(graphics, x, y - 1, 10, 2, color);
-        graphics.drawString(minecraft.font, title, x + 5, y, color, true);
+        // Accent bar is exactly as tall as the title line and 4 px clear of it.
+        HudPanel.accentBar(graphics, x, titleY, TEXT_GLYPH_HEIGHT, 3, color);
+        graphics.drawString(minecraft.font, title, x + 7, titleY, color, true);
 
         String playersHeader = Component.translatable("upgearsarena.hud.scoreboard.players").getString();
         String statsHeader = Component.translatable("upgearsarena.hud.scoreboard.stats").getString();
-        int headerY = y + 12;
+        int headerY = titleY + TEXT_GLYPH_HEIGHT + SCOREBOARD_GAP;
         graphics.drawString(minecraft.font, playersHeader, x, headerY, HudPalette.DIM, false);
         graphics.drawString(minecraft.font, statsHeader, x + width - minecraft.font.width(statsHeader), headerY,
                 HudPalette.DIM, false);
-        // 3 px under the header glyph and 4 px above the first row: the rows used to sit 4 px too high.
-        HudPanel.separator(graphics, x, headerY + 12, width, HudPalette.SEPARATOR);
 
-        int rowY = headerY + 18;
+        int separatorY = headerY + TEXT_GLYPH_HEIGHT + SCOREBOARD_GAP;
+        HudPanel.separator(graphics, x, separatorY, width, HudPalette.SEPARATOR);
+
+        // The highlight is 12 px tall, so an 8 px glyph sits with 2 px of air above and below.
+        int highlightY = separatorY + 1 + SCOREBOARD_GAP;
         boolean alternate = false;
         for (int index = 0; index < Math.min(players.size(), visibleRows); index++) {
             ArenaPayloads.TeamPlayer player = players.get(index);
             boolean local = minecraft.player != null && minecraft.player.getUUID().equals(player.id());
-            // 4 px on both sides of the column, and 3 px between the accent bar and the name.
             if (local) {
-                HudPanel.fill(graphics, x - 4, rowY - 2, width + 8, SCOREBOARD_ROW_HEIGHT,
-                        HudPalette.SELF_ROW);
-                HudPanel.accentBar(graphics, x - 4, rowY - 2, SCOREBOARD_ROW_HEIGHT, 2, color);
+                HudPanel.fill(graphics, x - SCOREBOARD_ROW_BLEED, highlightY, width + 2 * SCOREBOARD_ROW_BLEED,
+                        SCOREBOARD_ROW_HEIGHT, HudPalette.SELF_ROW);
+                HudPanel.accentBar(graphics, x - SCOREBOARD_ROW_BLEED, highlightY, SCOREBOARD_ROW_HEIGHT, 2, color);
             } else if (alternate) {
-                HudPanel.fill(graphics, x - 4, rowY - 2, width + 8, SCOREBOARD_ROW_HEIGHT,
-                        HudPalette.alpha(0xFFFFFF, 0.035F));
+                HudPanel.fill(graphics, x - SCOREBOARD_ROW_BLEED, highlightY, width + 2 * SCOREBOARD_ROW_BLEED,
+                        SCOREBOARD_ROW_HEIGHT, HudPalette.alpha(0xFFFFFF, 0.035F));
             }
+            int rowY = highlightY + 2;
             graphics.drawString(minecraft.font, player.name(), x, rowY, color, true);
             String stats = player.kills() + " / " + player.deaths() + " / " + player.assists();
             int statsX = x + width - minecraft.font.width(stats);
@@ -858,19 +923,19 @@ public final class ArenaClient {
                         HudPalette.GOOD, false);
             }
             graphics.drawString(minecraft.font, stats, statsX, rowY, HudPalette.TEXT, false);
-            rowY += SCOREBOARD_ROW_HEIGHT;
+            highlightY += SCOREBOARD_ROW_HEIGHT;
             alternate = !alternate;
         }
     }
 
     /**
-     * "MATCH OVER  2 : 0" above the board, replacing the old separate summary screen: the result now reads
-     * where the table already is - one line, muted label on the left, the score tinted per team on the right.
+     * "MATCH OVER  2 : 0" above the board, replacing the old separate summary screen: one line, a muted
+     * label aligned with the board's content padding on the left, the score tinted per team on the right.
      */
     private static void renderResultsHeader(net.minecraft.client.gui.GuiGraphics graphics, Minecraft minecraft,
                                             int left, int y, int width) {
         String title = Component.translatable("upgearsarena.hud.results.title").getString();
-        graphics.drawString(minecraft.font, title, left, y, HudPalette.MUTED, false);
+        graphics.drawString(minecraft.font, title, left + SCOREBOARD_PADDING, y, HudPalette.MUTED, false);
 
         String blue = Integer.toString(matchHud.blueKills());
         String red = Integer.toString(matchHud.redKills());
@@ -878,7 +943,7 @@ public final class ArenaClient {
         int gap = 4;
         int scoreWidth = minecraft.font.width(blue) + gap + minecraft.font.width(colon) + gap
                 + minecraft.font.width(red);
-        int x = left + width - scoreWidth;
+        int x = left + width - SCOREBOARD_PADDING - scoreWidth;
         graphics.drawString(minecraft.font, blue, x, y, HudPalette.BLUE, true);
         x += minecraft.font.width(blue) + gap;
         graphics.drawString(minecraft.font, colon, x, y, HudPalette.MUTED, false);
