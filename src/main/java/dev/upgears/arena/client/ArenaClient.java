@@ -905,11 +905,8 @@ public final class ArenaClient {
         for (int index = 0; index < Math.min(players.size(), visibleRows); index++) {
             ArenaPayloads.TeamPlayer player = players.get(index);
             boolean local = minecraft.player != null && minecraft.player.getUUID().equals(player.id());
-            if (local) {
-                // A flat highlight only: the vertical team bar next to the name duplicated the team colour.
-                HudPanel.fill(graphics, x - SCOREBOARD_ROW_BLEED, highlightY, width + 2 * SCOREBOARD_ROW_BLEED,
-                        SCOREBOARD_ROW_HEIGHT, HudPalette.SELF_ROW);
-            } else if (alternate) {
+            // Only the alternating stripe, and never behind the local row: it is marked by "(You)" instead.
+            if (alternate && !local) {
                 HudPanel.fill(graphics, x - SCOREBOARD_ROW_BLEED, highlightY, width + 2 * SCOREBOARD_ROW_BLEED,
                         SCOREBOARD_ROW_HEIGHT, HudPalette.alpha(0xFFFFFF, 0.035F));
             }
@@ -917,11 +914,18 @@ public final class ArenaClient {
             String stats = player.kills() + " / " + player.deaths() + " / " + player.assists();
             boolean isMvp = mvp != null && mvp.id().equals(player.id());
             String badge = isMvp ? Component.translatable("upgearsarena.hud.scoreboard.mvp").getString() : "";
-            // Names are truncated to the space the stats and the MVP badge leave, so nothing can overlap.
+            // The local player is marked by a muted "(You)" prefix instead of a highlighted row.
+            String you = local
+                    ? Component.translatable("upgearsarena.hud.scoreboard.you").getString() : "";
+            int youWidth = you.isEmpty() ? 0 : minecraft.font.width(you) + 4;
+            if (!you.isEmpty()) {
+                graphics.drawString(minecraft.font, you, x, rowY, HudPalette.DIM, false);
+            }
+            // Names are truncated to the space the stats, the MVP badge and the prefix leave.
             int nameWidth = width - minecraft.font.width(stats) - 6
-                    - (isMvp ? minecraft.font.width(badge) + 6 : 0);
-            graphics.drawString(minecraft.font, fitText(minecraft.font, player.name(), nameWidth), x, rowY,
-                    color, true);
+                    - (isMvp ? minecraft.font.width(badge) + 6 : 0) - youWidth;
+            graphics.drawString(minecraft.font, fitText(minecraft.font, player.name(), nameWidth),
+                    x + youWidth, rowY, color, true);
             int statsX = x + width - minecraft.font.width(stats);
             if (isMvp) {
                 // Badge sits in the free middle of the row, so the K/D/A column stays aligned for everyone.

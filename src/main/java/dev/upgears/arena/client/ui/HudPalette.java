@@ -31,8 +31,6 @@ public final class HudPalette {
 
     public static final int BLUE = 0xFF5AA9FF;
     public static final int RED = 0xFFFF6B6B;
-    /** Translucent team-coloured row highlight for "this is you". */
-    public static final int SELF_ROW = 0x3D57B8FF;
 
     public static final int BACKDROP = 0xD8080C14;
 

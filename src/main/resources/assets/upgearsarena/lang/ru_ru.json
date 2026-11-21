@@ -43,5 +43,6 @@
   "upgearsarena.hud.scoreboard.players": "ИГРОК",
   "upgearsarena.hud.scoreboard.stats": "У / С / А",
   "upgearsarena.hud.results.title": "МАТЧ ОКОНЧЕН",
-  "upgearsarena.hud.scoreboard.mvp": "MVP"
+  "upgearsarena.hud.scoreboard.mvp": "MVP",
+  "upgearsarena.hud.scoreboard.you": "(Вы)"
 }
