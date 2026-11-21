@@ -27,8 +27,11 @@ public final class SpawnMarkerBlock extends Block {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        // Full-cube selection shape so players can aim at and break the marker with the crosshair.
-        return Shapes.block();
+        // Selectable only while the aiming player holds one of the two marker items; otherwise the crosshair passes through.
+        return context.isHoldingItem(SpawnMarkerBlocks.BLUE_SPAWN_ITEM.get())
+                || context.isHoldingItem(SpawnMarkerBlocks.RED_SPAWN_ITEM.get())
+                ? Shapes.block()
+                : Shapes.empty();
     }
 
     @Override

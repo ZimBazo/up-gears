@@ -44,10 +44,12 @@ public final class ArenaClientEvents {
         if (minecraft.level == null || minecraft.player == null) {
             showingMarkers = false;
             if (minecraft.player == null) {
-                ArenaClient.setLoadoutState(new dev.upgears.arena.network.ArenaPayloads.LoadoutState(false, List.of()));
-                ArenaClient.setMatchHudState(new dev.upgears.arena.network.ArenaPayloads.MatchHudState(false, 0, 0, 0, List.of()));
+                ArenaClient.resetLoadoutState();
+                ArenaClient.setMatchHudState(new dev.upgears.arena.network.ArenaPayloads.MatchHudState(false, 0, 0, 0));
                 ArenaClient.setScoreboardState(new dev.upgears.arena.network.ArenaPayloads.ScoreboardState(false, false, List.of(), List.of()));
                 ArenaClient.setMarkerPositions(new dev.upgears.arena.network.ArenaPayloads.MarkerPositions("", List.of(), List.of()));
+                ArenaClient.clearKillFeed();
+                dev.upgears.arena.client.ui.LoadoutHudLayer.invalidateIcons();
             }
             return;
         }

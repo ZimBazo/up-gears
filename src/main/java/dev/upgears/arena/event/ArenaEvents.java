@@ -41,7 +41,7 @@ public final class ArenaEvents {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         MatchState match = MatchState.get(player.getServer());
         if (match.isRunning() && match.isParticipant(player.getUUID()) && match.protectionActive(player)) {
-            match.endProtection(player);
+            match.endProtection(player, MatchState.ProtectionEnd.JUMP);
         }
     }
 
@@ -50,7 +50,7 @@ public final class ArenaEvents {
         if (event.getLogicalSide() != LogicalSide.SERVER || !(event.getShooter() instanceof ServerPlayer player)) return;
         MatchState match = MatchState.get(player.getServer());
         if (match.isRunning() && match.isParticipant(player.getUUID()) && match.protectionActive(player)) {
-            match.endProtection(player);
+            match.endProtection(player, MatchState.ProtectionEnd.GUNFIRE);
             event.setCanceled(true);
         }
     }
@@ -83,6 +83,21 @@ public final class ArenaEvents {
             }
         }
         if (victimParticipant && match.protectionActive(victim)) event.setCanceled(true);
+        // Remember the weapon and TaCZ headshot flag of the latest valid gun hit; the kill feed
+        // consumes it when that hit turns out to be the lethal one.
+        if (!event.isCanceled() && victimParticipant && event.getAttacker() instanceof ServerPlayer attacker
+                && match.isParticipant(attacker.getUUID())) {
+            match.recordGunHit(victim.getUUID(), attacker.getUUID(), gunName(event.getGunId()),
+                    event.getGunId(), event.isHeadShot());
+        }
+    }
+
+    private static String gunName(net.minecraft.resources.ResourceLocation gunId) {
+        if (gunId == null) return "";
+        return com.tacz.guns.api.TimelessAPI.getCommonGunIndex(gunId)
+                .map(index -> index.getPojo().getName())
+                .filter(name -> name != null && !name.isBlank())
+                .orElse("");
     }
 
     @SubscribeEvent
@@ -103,7 +118,7 @@ public final class ArenaEvents {
                 return;
             }
             if (attackerParticipant && match.protectionActive(attackerPlayer)) {
-                match.endProtection(attackerPlayer);
+                match.endProtection(attackerPlayer, MatchState.ProtectionEnd.ATTACK);
                 event.setCanceled(true);
                 return;
             }
@@ -140,7 +155,7 @@ public final class ArenaEvents {
         }
         if (!match.isParticipant(attacker.getUUID())) return;
         if (match.protectionActive(attacker)) {
-            match.endProtection(attacker);
+            match.endProtection(attacker, MatchState.ProtectionEnd.ATTACK);
             event.setCanceled(true);
         }
     }
@@ -261,6 +276,9 @@ public final class ArenaEvents {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         MatchState match = MatchState.get(player.getServer());
         if (!match.isRunning() || !match.isParticipant(player.getUUID())) return;
+        // No packets here: the connection is already closing, so the protection is just dropped and
+        // logged (reason=DISCONNECT) and the next login re-grants it through the normal spawn path.
+        match.onParticipantDisconnect(player);
         match.clearInventory(player);
         respawnCarpetFakePlayer(player);
     }
