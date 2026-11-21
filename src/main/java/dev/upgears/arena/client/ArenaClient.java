@@ -290,15 +290,15 @@ public final class ArenaClient {
      * running, and it closes itself the moment protection ends.</p>
      */
     private static void syncPickerScreen(Minecraft minecraft) {
-        if (minecraft.screen instanceof dev.upgears.arena.client.ui.LoadoutScreen) return;
+        if (minecraft.screen instanceof dev.upgears.arena.client.LoadoutScreen) return;
         if (loadoutSession.window() == dismissedLoadoutWindow) return;
         // Never yank the player out of another screen (inventory, chat, pause); try again next tick.
         if (minecraft.screen != null) return;
-        minecraft.setScreen(dev.upgears.arena.client.ui.LoadoutScreen.open());
+        minecraft.setScreen(new dev.upgears.arena.client.LoadoutScreen());
     }
 
     private static void closePicker(Minecraft minecraft) {
-        if (minecraft.screen instanceof dev.upgears.arena.client.ui.LoadoutScreen) minecraft.setScreen(null);
+        if (minecraft.screen instanceof dev.upgears.arena.client.LoadoutScreen) minecraft.setScreen(null);
     }
 
     /** Remembers that the player closed this window, so a one-second state refresh cannot reopen it. */

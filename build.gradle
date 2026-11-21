@@ -27,10 +27,6 @@ sourceSets.main.resources {
 }
 
 repositories {
-    maven {
-        name = "LowDragMC"
-        url = "https://maven.firstdark.dev/snapshots"
-    }
     exclusiveContent {
         forRepository {
             maven {
@@ -156,10 +152,6 @@ dependencies {
     // Compile against its API and include it in dev runs without bundling it in our mod.
     compileOnly("curse.maven:timeless-and-classics-zero-1028108:9623169")
     localRuntime("curse.maven:timeless-and-classics-zero-1028108:9623169")
-
-    // LDLib2 provides the arena UI (loadout menu). Kept as a required external mod instead of a
-    // jar-in-jar because it is LGPL-3.0.
-    implementation("com.lowdragmc.ldlib2:ldlib2-neoforge-${minecraft_version}:${ldlib2_version}:all")
 
     // Unit tests run inside a modded Minecraft environment (see the unitTest block below).
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.3")

@@ -99,12 +99,3 @@ A server-authoritative team deathmatch mode for the UpGears modpack.
     ordering="AFTER"
     side="BOTH"
 
-# LDLib2 draws the arena menus. It is an external mod (LGPL-3.0) and never bundled, so it must be
-# installed alongside this one.
-[[dependencies.${mod_id}]]
-    modId="ldlib2"
-    type="required"
-    reason="The arena loadout menu and match screens are built with LowDragLib2."
-    versionRange="[2.2.46,)"
-    ordering="AFTER"
-    side="BOTH"
