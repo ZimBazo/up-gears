@@ -42,10 +42,6 @@
   "upgearsarena.hud.scoreboard.red": "RED TEAM",
   "upgearsarena.hud.scoreboard.players": "PLAYER",
   "upgearsarena.hud.scoreboard.stats": "K / D / A",
-  "upgearsarena.hud.results.draw": "DRAW",
-  "upgearsarena.hud.results.blue": "BLUE TEAM WINS",
-  "upgearsarena.hud.results.red": "RED TEAM WINS",
-  "upgearsarena.results.title": "MATCH OVER",
-  "upgearsarena.results.close": "ESC or click to close",
-  "upgearsarena.results.mvp": "MVP: %s - %s kills"
+  "upgearsarena.hud.results.title": "MATCH OVER",
+  "upgearsarena.hud.scoreboard.mvp": "MVP"
 }

@@ -47,23 +47,19 @@ public final class ArenaClient {
      */
     private static final int TEXT_GLYPH_HEIGHT = 8;
     /**
-     * Score strip geometry. The strip is one row of content only - two team blocks and the clock - on a
-     * hairline-outlined dark fill. It deliberately carries no colour bars and no team labels: the numbers
-     * themselves are tinted in the team colours. Every other coordinate in {@link #renderMatchHudPanel} is
-     * derived from these numbers.
+     * Score strip geometry. A single row of content - two team blocks and the clock - on a plain dark fill
+     * with no frame, no dividers, no team bars and no labels; the numbers themselves carry the team colour.
+     * Every other coordinate in {@link #renderMatchHudPanel} is derived from these numbers.
      */
-    private static final int SCORE_PANEL_WIDTH = 160;
-    private static final int SCORE_PANEL_HEIGHT = 22;
+    private static final int SCORE_PANEL_WIDTH = 120;
+    private static final int SCORE_PANEL_HEIGHT = 20;
     private static final int SCORE_PANEL_TOP = 6;
-    private static final int SCORE_PANEL_PADDING = 6;
-    private static final int SCORE_BLOCK_WIDTH = 48;
+    private static final int SCORE_PANEL_PADDING = 4;
+    private static final int SCORE_BLOCK_WIDTH = 24;
     /** One shared type scale for the kill counts and the clock, so the row reads as a single line. */
     private static final float SCORE_TYPE_SCALE = 1.25F;
-    /** Vertical centring inside the strip: (22 - 10) / 2 = 6, so the glyph occupies rows 6..15. */
+    /** Vertical centring inside the strip: (20 - 10) / 2 = 5, so the glyph occupies rows 5..14. */
     private static final int SCORE_TYPE_TOP = (SCORE_PANEL_HEIGHT - Math.round(8 * SCORE_TYPE_SCALE)) / 2;
-    /** Vertical rules between the blocks: 4 px below the top hairline, 14 px tall. */
-    private static final int SCORE_DIVIDER_TOP = 4;
-    private static final int SCORE_DIVIDER_HEIGHT = 14;
     private static final int SCOREBOARD_MAX_WIDTH = 560;
     private static final int SCOREBOARD_TOP = 44;
     private static final int SCOREBOARD_ROW_HEIGHT = 12;
@@ -72,8 +68,8 @@ public final class ArenaClient {
     private static final int SCOREBOARD_COLUMN_GAP = 16;
     /** Clearance between the scaled HUD strip above and the Tab board or its results banner. */
     private static final int SCOREBOARD_HUD_GAP = 6;
-    /** Height of the winner banner drawn under the board: 6 px + an 8 px glyph + 6 px. */
-    private static final int BANNER_HEIGHT = 20;
+    /** Height of the "MATCH OVER" line drawn above the board: one 8 px glyph row. */
+    private static final int RESULTS_HEADER_HEIGHT = 8;
     private static final int WEAPON_ICON_SIZE = 16;
     /** Target height of a wide weapon silhouette; the row stays 18 px tall either way. */
     private static final int TEXTURE_ICON_HEIGHT = 10;
@@ -147,8 +143,6 @@ public final class ArenaClient {
     private static final LoadoutSession loadoutSession = new LoadoutSession();
     /** Wall-clock second of the last {@link LoadoutSession#tickSecond()} call while the menu is open. */
     private static long lastLoadoutSecond;
-    /** Set once the player closed the results summary; cleared when the next round publishes results. */
-    private static volatile boolean resultsDismissed;
     /** Set while {@code /arena debug hud} keeps a previewed match HUD on screen; 0 = no preview. */
     private static volatile long matchHudPreviewUntil;
     /** True once the current feed has been logged as drawn, so the log stays at one line per feed. */
@@ -179,7 +173,9 @@ public final class ArenaClient {
         event.registerAbove(VanillaGuiLayers.HOTBAR, KILL_FEED_LAYER, ArenaClient::renderKillFeed);
         event.wrapLayer(VanillaGuiLayers.TAB_LIST, original -> (graphics, deltaTracker) -> {
             Minecraft minecraft = Minecraft.getInstance();
-            if (minecraft.options.keyPlayerList.isDown() && scoreboard.matchActive()) {
+            // Once the round is over the board stays up on its own; during the match it is a Tab view.
+            if (scoreboard.resultsVisible()
+                    || (minecraft.options.keyPlayerList.isDown() && scoreboard.matchActive())) {
                 renderScoreboard(graphics, minecraft);
             } else {
                 original.render(graphics, deltaTracker);
@@ -264,34 +260,7 @@ public final class ArenaClient {
     }
 
     public static void setScoreboardState(ArenaPayloads.ScoreboardState state) {
-        boolean wasVisible = scoreboard.resultsVisible();
         scoreboard = state;
-        // A fresh publish of the results re-arms the screen; a dismissal only lasts for this round.
-        if (state.resultsVisible() && !wasVisible) resultsDismissed = false;
-        syncResultsScreen();
-    }
-
-    /**
-     * Opens the end-of-round summary once the server publishes results, and closes it when a new round
-     * clears them. Called from the payload handler and from the client tick, because a screen that is
-     * already open (the loadout picker) must not be replaced mid-frame - the summary waits for it.
-     */
-    static void syncResultsScreen() {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.player == null || minecraft.screen instanceof ResultsScreen) return;
-        boolean show = scoreboard.resultsVisible() && !resultsDismissed;
-        if (show) {
-            if (minecraft.screen == null) minecraft.setScreen(new ResultsScreen(scoreboard, matchHud));
-        } else if (minecraft.screen instanceof ResultsScreen) {
-            minecraft.setScreen(null);
-        }
-    }
-
-    /** Dismisses the summary for this round; the next results publish opens it again. */
-    public static void dismissResults() {
-        resultsDismissed = true;
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.screen instanceof ResultsScreen) minecraft.setScreen(null);
     }
 
     public static void setKillFeed(ArenaPayloads.KillFeedUpdate update) {
@@ -327,8 +296,6 @@ public final class ArenaClient {
             closePicker(minecraft);
             return;
         }
-        // The summary must also open when the last packet arrived while the picker was still closing.
-        syncResultsScreen();
         if (loadoutSession.active()) {
             long second = System.currentTimeMillis() / 1000L;
             if (second != lastLoadoutSecond) {
@@ -422,7 +389,6 @@ public final class ArenaClient {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null) return;
         if (matchHudVisible(System.currentTimeMillis())) renderMatchHud(graphics, minecraft);
-        if (scoreboard.resultsVisible()) renderScoreboard(graphics, minecraft);
         // The hit marker sits on the crosshair, so it is drawn last and is never scaled with the HUD.
         HitFeedback.render(graphics, minecraft);
     }
@@ -449,20 +415,12 @@ public final class ArenaClient {
         int seconds = Math.max(0, matchHud.secondsRemaining());
         String time = String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
 
-        // Dense fill so the TaCZ ammo counter cannot bleed through the score. Deliberately no corner
-        // brackets: on a 28 px strip the bracket arm reads as a broken border and collides with the bars.
+        // Dense fill so the TaCZ ammo counter cannot bleed through the score. No frame, no dividers and no
+        // team bars: the strip is a single row of numbers, and the spacing alone separates the blocks.
         HudPanel.fill(graphics, x, y, SCORE_PANEL_WIDTH, SCORE_PANEL_HEIGHT, HudPalette.PANEL);
-        HudPanel.outline(graphics, x, y, SCORE_PANEL_WIDTH, SCORE_PANEL_HEIGHT, HudPalette.HAIRLINE);
 
         drawTeamScore(graphics, minecraft, x + SCORE_PANEL_PADDING, y, true, matchHud.blueKills());
         drawTeamScore(graphics, minecraft, rightBlockX, y, false, matchHud.redKills());
-
-        // Both rules sit one padding gap away from their block, so the pair is symmetric about the centre.
-        int dividerTop = y + SCORE_DIVIDER_TOP;
-        HudPanel.fill(graphics, x + SCORE_PANEL_PADDING + SCORE_BLOCK_WIDTH + SCORE_PANEL_PADDING, dividerTop, 1,
-                SCORE_DIVIDER_HEIGHT, HudPalette.SEPARATOR);
-        HudPanel.fill(graphics, rightBlockX - SCORE_PANEL_PADDING, dividerTop, 1, SCORE_DIVIDER_HEIGHT,
-                HudPalette.SEPARATOR);
 
         // Under a minute the clock turns amber, under ten seconds it blinks.
         int timerColor = seconds <= 10 ? blinkColor() : seconds <= 30 ? HudPalette.WARN : HudPalette.TEXT;
@@ -827,9 +785,11 @@ public final class ArenaClient {
         int columnWidth = (width - 2 * SCOREBOARD_PADDING - SCOREBOARD_COLUMN_GAP) / 2;
         int left = (guiWidth - width) / 2;
         // The score strip above is scaled about the top centre, so the board must clear it at every HUD
-        // scale; a fixed offset would be covered by the strip at scale 2.0.
+        // scale; a fixed offset would be covered by the strip at scale 2.0. After the round the board also
+        // carries a "MATCH OVER" line above it, which needs the same room.
+        int headerSpace = scoreboard.resultsVisible() ? RESULTS_HEADER_HEIGHT + SCOREBOARD_HUD_GAP : 0;
         int top = Math.max(SCOREBOARD_TOP, HudScale.height(dev.upgears.arena.ArenaClientConfig.hudScale(),
-                SCORE_PANEL_TOP + SCORE_PANEL_HEIGHT) + SCOREBOARD_HUD_GAP);
+                SCORE_PANEL_TOP + SCORE_PANEL_HEIGHT) + SCOREBOARD_HUD_GAP) + headerSpace;
         int rows = Math.max(1, Math.max(scoreboard.blue().size(), scoreboard.red().size()));
         int height = Math.min(SCOREBOARD_HEADER_HEIGHT + rows * SCOREBOARD_ROW_HEIGHT + SCOREBOARD_PADDING - 2,
                 graphics.guiHeight() - top - 16);
@@ -837,24 +797,28 @@ public final class ArenaClient {
         int visibleRows = Math.max(1,
                 (height - SCOREBOARD_HEADER_HEIGHT) / SCOREBOARD_ROW_HEIGHT);
 
+        if (scoreboard.resultsVisible()) {
+            renderResultsHeader(graphics, minecraft, left, top - RESULTS_HEADER_HEIGHT - SCOREBOARD_HUD_GAP, width);
+        }
+
         HudPanel.panel(graphics, left, top, width, height, HudPalette.PANEL,
                 HudPalette.alpha(HudPalette.ACCENT, 0.55F));
 
         int blueX = left + SCOREBOARD_PADDING;
         int redX = left + width - SCOREBOARD_PADDING - columnWidth;
-        renderTeamColumn(graphics, minecraft, true, scoreboard.blue(), blueX, top + 8, columnWidth, visibleRows);
-        renderTeamColumn(graphics, minecraft, false, scoreboard.red(), redX, top + 8, columnWidth, visibleRows);
+        ArenaPayloads.TeamPlayer mvp = mvp();
+        renderTeamColumn(graphics, minecraft, true, scoreboard.blue(), blueX, top + 8, columnWidth, visibleRows, mvp);
+        renderTeamColumn(graphics, minecraft, false, scoreboard.red(), redX, top + 8, columnWidth, visibleRows, mvp);
 
         HudPanel.fill(graphics, left + width / 2, top + 8, 1, height - 16, HudPalette.SEPARATOR);
 
-        if (scoreboard.resultsVisible()) renderResultsBanner(graphics, minecraft, left, top, height, width);
         HudPanel.resetShaderColor();
     }
 
     /** Team title, column headers and the player rows; the local player is highlighted. */
     private static void renderTeamColumn(net.minecraft.client.gui.GuiGraphics graphics, Minecraft minecraft,
                                          boolean blue, List<ArenaPayloads.TeamPlayer> players, int x, int y,
-                                         int width, int visibleRows) {
+                                         int width, int visibleRows, ArenaPayloads.TeamPlayer mvp) {
         int color = blue ? HudPalette.BLUE : HudPalette.RED;
         String title = Component.translatable(
                 blue ? "upgearsarena.hud.scoreboard.blue" : "upgearsarena.hud.scoreboard.red").getString();
@@ -886,30 +850,52 @@ public final class ArenaClient {
             }
             graphics.drawString(minecraft.font, player.name(), x, rowY, color, true);
             String stats = player.kills() + " / " + player.deaths() + " / " + player.assists();
-            graphics.drawString(minecraft.font, stats, x + width - minecraft.font.width(stats), rowY,
-                    HudPalette.TEXT, false);
+            int statsX = x + width - minecraft.font.width(stats);
+            if (mvp != null && mvp.id().equals(player.id())) {
+                // Badge sits in the free middle of the row, so the K/D/A column stays aligned for everyone.
+                String badge = Component.translatable("upgearsarena.hud.scoreboard.mvp").getString();
+                graphics.drawString(minecraft.font, badge, statsX - 6 - minecraft.font.width(badge), rowY,
+                        HudPalette.GOOD, false);
+            }
+            graphics.drawString(minecraft.font, stats, statsX, rowY, HudPalette.TEXT, false);
             rowY += SCOREBOARD_ROW_HEIGHT;
             alternate = !alternate;
         }
     }
 
-    /** Winner banner sitting just below the scoreboard once the round is over (it used to cover the score). */
-    private static void renderResultsBanner(net.minecraft.client.gui.GuiGraphics graphics, Minecraft minecraft,
-                                            int left, int top, int boardHeight, int width) {
-        boolean draw = matchHud.blueKills() == matchHud.redKills();
-        String key = draw ? "upgearsarena.hud.results.draw"
-                : matchHud.blueKills() > matchHud.redKills() ? "upgearsarena.hud.results.blue"
-                : "upgearsarena.hud.results.red";
-        int accent = draw ? HudPalette.WARN
-                : matchHud.blueKills() > matchHud.redKills() ? HudPalette.BLUE : HudPalette.RED;
-        String text = Component.translatable(key).getString();
-        int bannerWidth = Math.min(width, minecraft.font.width(text) + 32);
-        int x = left + (width - bannerWidth) / 2;
-        int y = top + boardHeight + SCOREBOARD_HUD_GAP;
-        HudPanel.panel(graphics, x, y, bannerWidth, BANNER_HEIGHT, HudPalette.PANEL, HudPalette.alpha(accent, 0.8F));
-        // 6 px above and 6 px below the 8 px glyph box.
-        graphics.drawString(minecraft.font, text, x + (bannerWidth - minecraft.font.width(text)) / 2,
-                y + (BANNER_HEIGHT - TEXT_GLYPH_HEIGHT) / 2, accent, true);
+    /**
+     * "MATCH OVER  2 : 0" above the board, replacing the old separate summary screen: the result now reads
+     * where the table already is - one line, muted label on the left, the score tinted per team on the right.
+     */
+    private static void renderResultsHeader(net.minecraft.client.gui.GuiGraphics graphics, Minecraft minecraft,
+                                            int left, int y, int width) {
+        String title = Component.translatable("upgearsarena.hud.results.title").getString();
+        graphics.drawString(minecraft.font, title, left, y, HudPalette.MUTED, false);
+
+        String blue = Integer.toString(matchHud.blueKills());
+        String red = Integer.toString(matchHud.redKills());
+        String colon = ":";
+        int gap = 4;
+        int scoreWidth = minecraft.font.width(blue) + gap + minecraft.font.width(colon) + gap
+                + minecraft.font.width(red);
+        int x = left + width - scoreWidth;
+        graphics.drawString(minecraft.font, blue, x, y, HudPalette.BLUE, true);
+        x += minecraft.font.width(blue) + gap;
+        graphics.drawString(minecraft.font, colon, x, y, HudPalette.MUTED, false);
+        x += minecraft.font.width(colon) + gap;
+        graphics.drawString(minecraft.font, red, x, y, HudPalette.RED, true);
+    }
+
+    /** Player with the most kills, or null when nobody scored yet. */
+    private static ArenaPayloads.TeamPlayer mvp() {
+        ArenaPayloads.TeamPlayer best = null;
+        for (ArenaPayloads.TeamPlayer player : scoreboard.blue()) {
+            if (best == null || player.kills() > best.kills()) best = player;
+        }
+        for (ArenaPayloads.TeamPlayer player : scoreboard.red()) {
+            if (best == null || player.kills() > best.kills()) best = player;
+        }
+        return best != null && best.kills() > 0 ? best : null;
     }
 
     private ArenaClient() { throw new IllegalStateException("Client mod entrypoint"); }
