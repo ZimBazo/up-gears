@@ -46,5 +46,8 @@
   "upgearsarena.hud.scoreboard.stats": "У / С / А",
   "upgearsarena.hud.results.draw": "НИЧЬЯ",
   "upgearsarena.hud.results.blue": "ПОБЕДИЛА СИНЯЯ КОМАНДА",
-  "upgearsarena.hud.results.red": "ПОБЕДИЛА КРАСНАЯ КОМАНДА"
+  "upgearsarena.hud.results.red": "ПОБЕДИЛА КРАСНАЯ КОМАНДА",
+  "upgearsarena.results.title": "МАТЧ ОКОНЧЕН",
+  "upgearsarena.results.close": "ESC или клик — закрыть",
+  "upgearsarena.results.mvp": "MVP: %s — %s убийств"
 }

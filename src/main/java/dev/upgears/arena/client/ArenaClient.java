@@ -126,6 +126,8 @@ public final class ArenaClient {
     private static final LoadoutSession loadoutSession = new LoadoutSession();
     /** Wall-clock second of the last {@link LoadoutSession#tickSecond()} call while the menu is open. */
     private static long lastLoadoutSecond;
+    /** Set once the player closed the results summary; cleared when the next round publishes results. */
+    private static volatile boolean resultsDismissed;
     /** Set while {@code /arena debug hud} keeps a previewed match HUD on screen; 0 = no preview. */
     private static volatile long matchHudPreviewUntil;
     /** True once the current feed has been logged as drawn, so the log stays at one line per feed. */
@@ -241,7 +243,34 @@ public final class ArenaClient {
     }
 
     public static void setScoreboardState(ArenaPayloads.ScoreboardState state) {
+        boolean wasVisible = scoreboard.resultsVisible();
         scoreboard = state;
+        // A fresh publish of the results re-arms the screen; a dismissal only lasts for this round.
+        if (state.resultsVisible() && !wasVisible) resultsDismissed = false;
+        syncResultsScreen();
+    }
+
+    /**
+     * Opens the end-of-round summary once the server publishes results, and closes it when a new round
+     * clears them. Called from the payload handler and from the client tick, because a screen that is
+     * already open (the loadout picker) must not be replaced mid-frame - the summary waits for it.
+     */
+    static void syncResultsScreen() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null || minecraft.screen instanceof ResultsScreen) return;
+        boolean show = scoreboard.resultsVisible() && !resultsDismissed;
+        if (show) {
+            if (minecraft.screen == null) minecraft.setScreen(new ResultsScreen(scoreboard, matchHud));
+        } else if (minecraft.screen instanceof ResultsScreen) {
+            minecraft.setScreen(null);
+        }
+    }
+
+    /** Dismisses the summary for this round; the next results publish opens it again. */
+    public static void dismissResults() {
+        resultsDismissed = true;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof ResultsScreen) minecraft.setScreen(null);
     }
 
     public static void setKillFeed(ArenaPayloads.KillFeedUpdate update) {
@@ -277,6 +306,8 @@ public final class ArenaClient {
             closePicker(minecraft);
             return;
         }
+        // The summary must also open when the last packet arrived while the picker was still closing.
+        syncResultsScreen();
         if (loadoutSession.active()) {
             long second = System.currentTimeMillis() / 1000L;
             if (second != lastLoadoutSecond) {
@@ -526,6 +557,14 @@ public final class ArenaClient {
                     ? icon.width() : minecraft.font.width(feedLabel(segment, drawIcon));
         }
         int x = right - total;
+        // A translucent plate keeps the line readable over bright terrain, with a 2px bar in the
+        // killer's team colour as the fastest read of who got the kill.
+        int plateX = x - 5;
+        int plateWidth = right - plateX + 3;
+        HudPanel.fill(graphics, plateX, y + 1, plateWidth, FEED_ROW_HEIGHT - 2,
+                HudPalette.alpha(HudPalette.PANEL, alpha * 0.82F));
+        HudPanel.accentBar(graphics, plateX, y + 1, FEED_ROW_HEIGHT - 2, 2,
+                HudPalette.alpha(teamAccent(entry.killerTeam()), alpha * 0.9F));
         for (int index = 0; index < segments.size(); index++) {
             KillFeedState.Segment segment = segments.get(index);
             if (index > 0) x += gap;
@@ -546,6 +585,13 @@ public final class ArenaClient {
                 x += minecraft.font.width(text);
             }
         }
+    }
+
+    /** Bar colour beside a kill feed line: the killer's team, muted when the team is unknown. */
+    private static int teamAccent(int team) {
+        if (team == ArenaPayloads.KillFeedEntry.TEAM_BLUE) return HudPalette.BLUE;
+        if (team == ArenaPayloads.KillFeedEntry.TEAM_RED) return HudPalette.RED;
+        return HudPalette.MUTED;
     }
 
     /** Weapon names are bracketed only when no icon could be drawn for them. */
