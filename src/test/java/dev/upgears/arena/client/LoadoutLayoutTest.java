@@ -9,18 +9,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Geometry tests for the hand-drawn loadout menu.
  *
- * <p>The reference screen is 800x600, which produces a 736x528 panel at (32, 36), an inner content box at
- * (44, 48) sized 712x504, a single 18 px tab row, a 432 px tall grid viewport and the footer at y=538.</p>
+ * <p>The reference screen is 800x600, which produces a 720x528 panel at (40, 36), an inner content box at
+ * (52, 48) sized 696x504, a 20 px header, a single 18 px tab row, a 430 px tall grid viewport, an 8 px gap
+ * above the footer and the footer at y=538.</p>
  */
 class LoadoutLayoutTest {
     private static final int SCREEN_WIDTH = 800;
     private static final int SCREEN_HEIGHT = 600;
 
-    private static final int INNER_X = 44;
-    private static final int INNER_WIDTH = 712;
-    private static final int STRIP_Y = 80;
-    private static final int VIEWPORT_Y = 106;
-    private static final int VIEWPORT_HEIGHT = 432;
+    private static final int INNER_X = 52;
+    private static final int INNER_WIDTH = 696;
+    private static final int STRIP_Y = 74;
+    private static final int VIEWPORT_Y = 100;
+    private static final int VIEWPORT_HEIGHT = 430;
 
     private static LoadoutLayout layout(int cardCount) {
         return new LoadoutLayout(SCREEN_WIDTH, SCREEN_HEIGHT, new int[] {60}, cardCount);
@@ -35,9 +36,9 @@ class LoadoutLayoutTest {
         LoadoutLayout layout = layout(0);
         LoadoutLayout.Rect panel = layout.panel();
 
-        assertEquals(736, panel.width(), "0.92 * 800 clamped to the 980 px maximum");
+        assertEquals(720, panel.width(), "0.92 * 800 clamped to the 720 px maximum");
         assertEquals(528, panel.height(), "0.88 * 600 clamped to the 640 px maximum");
-        assertEquals(32, panel.x(), "panel is horizontally centred");
+        assertEquals(40, panel.x(), "panel is horizontally centred");
         assertEquals(36, panel.y(), "panel is vertically centred");
         assertEquals(SCREEN_WIDTH - panel.right(), panel.x(), "left and right margins match");
         assertEquals(SCREEN_HEIGHT - panel.bottom(), panel.y(), "top and bottom margins match");
@@ -51,6 +52,8 @@ class LoadoutLayoutTest {
 
         assertEquals(INNER_X, layout.header().x(), "header starts inside the padding");
         assertEquals(48, layout.header().y());
+        assertEquals(20, layout.header().height(), "the header hugs its title");
+        assertEquals(68, layout.header().bottom());
         assertEquals(LoadoutLayout.HEADER_HEIGHT, layout.header().height());
         assertEquals(layout.header().bottom() + LoadoutLayout.HEADER_GAP, layout.tabStrip().y(),
                 "the tab strip starts one gap below the header");
@@ -59,8 +62,9 @@ class LoadoutLayoutTest {
         assertEquals(layout.panel().bottom() - LoadoutLayout.PANEL_PADDING - LoadoutLayout.FOOTER_HEIGHT,
                 layout.footer().y(), "the footer is the last row inside the panel padding");
         assertEquals(14, layout.footer().height());
-        assertEquals(layout.gridViewport().y(), layout.footer().y() - layout.gridViewport().height(),
-                "the grid viewport ends where the footer starts");
+        assertEquals(layout.gridViewport().y(),
+                layout.footer().y() - LoadoutLayout.GRID_FOOTER_GAP - layout.gridViewport().height(),
+                "the grid viewport ends one gap above the footer");
         assertEquals(VIEWPORT_Y, layout.gridViewport().y());
         assertEquals(VIEWPORT_HEIGHT, layout.gridViewport().height());
         // The panel padding is the only space around the content.
@@ -72,17 +76,18 @@ class LoadoutLayoutTest {
 
     @Test
     void columnsAndRowsForAKnownScreen() {
-        // 706 px viewport (712 minus the 6 px scrollbar inset), 2 cards per row, 40 cards => 20 rows.
+        // 690 px viewport (696 minus the 6 px scrollbar inset), 2 cards per row, 40 cards => 20 rows.
         LoadoutLayout layout = layout(40);
 
         assertEquals(2, layout.columns(), "the grid is always two columns wide");
-        assertEquals((706 - LoadoutLayout.CARD_GAP) / 2, layout.cardWidth(),
+        assertEquals((INNER_WIDTH - LoadoutLayout.SCROLLBAR_INSET - LoadoutLayout.CARD_GAP) / 2,
+                layout.cardWidth(),
                 "the two cards share the viewport width");
-        assertEquals(6, layout.rows(), "432 px of viewport fits 6 rows of 58 + 6");
+        assertEquals(6, layout.rows(), "430 px of viewport fits 6 rows of 58 + 6");
         assertEquals(20 * 58 + 19 * 6, layout.contentHeight(), "20 rows plus 19 vertical gaps");
         assertEquals(layout.contentHeight() - layout.gridViewport().height(), layout.maxScroll());
-        assertEquals(842, layout.maxScroll());
-        assertEquals(712 - LoadoutLayout.SCROLLBAR_INSET, layout.gridViewport().width(),
+        assertEquals(844, layout.maxScroll());
+        assertEquals(INNER_WIDTH - LoadoutLayout.SCROLLBAR_INSET, layout.gridViewport().width(),
                 "the scrollbar inset only exists while something scrolls");
     }
 
@@ -136,8 +141,8 @@ class LoadoutLayoutTest {
         // Unscrolled, the last row hangs below the viewport; scrolled to the end it lands on the footer.
         assertEquals(layout.gridViewport().y() + layout.contentHeight(), last.bottom());
         layout.setScroll(layout.maxScroll());
-        assertEquals(layout.footer().y(), layout.card(39).bottom(),
-                "the last row ends flush with the footer at maxScroll");
+        assertEquals(layout.footer().y() - LoadoutLayout.GRID_FOOTER_GAP, layout.card(39).bottom(),
+                "the last row ends one gap above the footer at maxScroll");
     }
 
     @Test
@@ -171,17 +176,17 @@ class LoadoutLayoutTest {
     @Test
     void scrollClampsAtBothEnds() {
         LoadoutLayout layout = layout(40);
-        assertEquals(842, layout.maxScroll());
+        assertEquals(844, layout.maxScroll());
 
         layout.setScroll(1000);
-        assertEquals(842, layout.scroll(), "scrolling too far is clamped to maxScroll");
+        assertEquals(844, layout.scroll(), "scrolling too far is clamped to maxScroll");
         layout.setScroll(-20);
         assertEquals(0, layout.scroll(), "scrolling above the top is clamped to 0");
 
         layout.setScroll(30);
         assertEquals(30, layout.scroll());
         layout.scrollBy(1000);
-        assertEquals(842, layout.scroll());
+        assertEquals(844, layout.scroll());
         layout.scrollBy(-1000);
         assertEquals(0, layout.scroll());
     }
@@ -195,7 +200,7 @@ class LoadoutLayoutTest {
 
         layout.setScroll(Integer.MAX_VALUE);
         layout.scrollBy(Integer.MAX_VALUE);
-        assertEquals(842, layout.scroll(), "integer overflow must not wrap the offset");
+        assertEquals(844, layout.scroll(), "integer overflow must not wrap the offset");
 
         layout.setScroll(Integer.MIN_VALUE);
         assertEquals(0, layout.scroll(), "Integer.MIN_VALUE scrolls to the top, not past it");
@@ -218,8 +223,8 @@ class LoadoutLayoutTest {
         assertEquals(2 * rowIntoContent, layout.cardAt(INNER_X + 10, VIEWPORT_Y + 4));
         LoadoutLayout.Rect last = layout.card(39);
         assertEquals(39, layout.cardAt(last.x() + 10, last.y() + 10));
-        assertEquals(layout.footer().y(), layout.card(39).bottom(),
-                "after scrolling to the end the last row is flush with the footer");
+        assertEquals(layout.footer().y() - LoadoutLayout.GRID_FOOTER_GAP, layout.card(39).bottom(),
+                "after scrolling to the end the last row sits one gap above the footer");
     }
 
     @Test
@@ -229,7 +234,7 @@ class LoadoutLayoutTest {
 
         // Card 39 is far below: align its bottom with the viewport bottom.
         layout.ensureVisible(39);
-        assertEquals(842, layout.scroll());
+        assertEquals(844, layout.scroll());
         assertEquals(layout.gridViewport().bottom(), layout.card(39).bottom());
         assertEquals(layout.maxScroll(), layout.scroll(), "the last card is exactly at maxScroll");
 
@@ -435,7 +440,7 @@ class LoadoutLayoutTest {
 
         assertEquals(LoadoutLayout.MAX_PANEL_WIDTH, layout.panel().width());
         assertEquals(LoadoutLayout.MAX_PANEL_HEIGHT, layout.panel().height());
-        assertEquals((3840 - 980) / 2, layout.panel().x());
+        assertEquals((3840 - 720) / 2, layout.panel().x());
         assertEquals((2160 - 640) / 2, layout.panel().y());
         assertTrue(layout.gridViewport().height() > 0);
         assertTrue(layout.columns() >= 1);

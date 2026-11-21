@@ -29,6 +29,11 @@ public final class ResultsScreen extends Screen {
     private static final int PADDING = 14;
     private static final int ROW_HEIGHT = 13;
     private static final int COLUMN_GAP = 12;
+    /** Fixed part of the panel: title, score, winner, MVP, separator, table header and the footer row. */
+    private static final int PANEL_CHROME_HEIGHT = 112;
+    /** Top of the two team tables, below the separator at {@link #SEPARATOR_TOP}. */
+    private static final int TEAMS_TOP = 80;
+    private static final int SEPARATOR_TOP = 74;
     private static final long FADE_IN_MS = 200L;
 
     private final ArenaPayloads.ScoreboardState state;
@@ -69,10 +74,13 @@ public final class ResultsScreen extends Screen {
         List<ArenaPayloads.TeamPlayer> blue = sorted(state.blue());
         List<ArenaPayloads.TeamPlayer> red = sorted(state.red());
         int rows = Math.max(1, Math.max(blue.size(), red.size()));
+        // Long rosters must not push the panel off a short screen: the panel is sized for the rows that fit.
+        int maxRows = Math.max(1, (height - PANEL_CHROME_HEIGHT - 48) / ROW_HEIGHT);
+        int shown = Math.min(maxRows, rows);
 
         int panelWidth = Math.min(PANEL_MAX_WIDTH, Math.max(PANEL_MIN_WIDTH, width - 80));
         int columnWidth = (panelWidth - 2 * PADDING - COLUMN_GAP) / 2;
-        int panelHeight = 104 + rows * ROW_HEIGHT + PADDING;
+        int panelHeight = PANEL_CHROME_HEIGHT + shown * ROW_HEIGHT;
         int x = (width - panelWidth) / 2;
         int y = (height - panelHeight) / 2;
 
@@ -80,7 +88,7 @@ public final class ResultsScreen extends Screen {
                 HudPalette.alpha(HudPalette.ACCENT, 0.7F * fade));
 
         drawHeader(graphics, x, y, panelWidth, fade);
-        drawTeams(graphics, x, y + 74, panelWidth, columnWidth, blue, red, fade);
+        drawTeams(graphics, x, y + TEAMS_TOP, panelWidth, columnWidth, blue, red, shown, fade);
         drawFooter(graphics, x, y, panelWidth, panelHeight, fade);
     }
 
@@ -92,7 +100,7 @@ public final class ResultsScreen extends Screen {
         String blueScore = Integer.toString(score.blueKills());
         String redScore = Integer.toString(score.redKills());
         int center = x + panelWidth / 2;
-        int scoreY = y + 24;
+        int scoreY = y + 22;
         float scale = 2.0F;
         int colonWidth = Math.round(font.width(":") * scale);
         int blueWidth = Math.round(font.width(blueScore) * scale);
@@ -109,30 +117,33 @@ public final class ResultsScreen extends Screen {
         int winnerColor = draw ? HudPalette.WARN
                 : score.blueKills() > score.redKills() ? HudPalette.BLUE : HudPalette.RED;
         String winner = Component.translatable(winnerKey).getString();
-        graphics.drawString(font, winner, x + (panelWidth - font.width(winner)) / 2, y + 50,
+        graphics.drawString(font, winner, x + (panelWidth - font.width(winner)) / 2, y + 46,
                 HudPalette.alpha(winnerColor, fade), true);
 
         String mvp = mvpLine();
         if (!mvp.isEmpty()) {
-            graphics.drawString(font, mvp, x + (panelWidth - font.width(mvp)) / 2, y + 61,
+            graphics.drawString(font, mvp, x + (panelWidth - font.width(mvp)) / 2, y + 57,
                     HudPalette.alpha(HudPalette.GOOD, fade), false);
         }
-        HudPanel.separator(graphics, x + PADDING, y + 70, panelWidth - 2 * PADDING,
+        // 9 px under the MVP line, so the header no longer ends in a cramped double line.
+        HudPanel.separator(graphics, x + PADDING, y + SEPARATOR_TOP, panelWidth - 2 * PADDING,
                 HudPalette.alpha(HudPalette.SEPARATOR, fade));
     }
 
     private void drawTeams(GuiGraphics graphics, int x, int y, int panelWidth, int columnWidth,
-                           List<ArenaPayloads.TeamPlayer> blue, List<ArenaPayloads.TeamPlayer> red, float fade) {
+                           List<ArenaPayloads.TeamPlayer> blue, List<ArenaPayloads.TeamPlayer> red,
+                           int rows, float fade) {
         int blueX = x + PADDING;
         int redX = x + panelWidth - PADDING - columnWidth;
-        drawTeam(graphics, blueX, y, columnWidth, true, blue, fade);
-        drawTeam(graphics, redX, y, columnWidth, false, red, fade);
-        HudPanel.fill(graphics, x + panelWidth / 2, y - 2, 1, Math.max(blue.size(), red.size()) * ROW_HEIGHT + 20,
+        drawTeam(graphics, blueX, y, columnWidth, true, blue, rows, fade);
+        drawTeam(graphics, redX, y, columnWidth, false, red, rows, fade);
+        // Runs from just under the separator down to 4 px below the last row, so it never hangs in the air.
+        HudPanel.fill(graphics, x + panelWidth / 2, y - 4, 1, ROW_HEIGHT * rows + 16,
                 HudPalette.alpha(HudPalette.SEPARATOR, fade));
     }
 
     private void drawTeam(GuiGraphics graphics, int x, int y, int width, boolean isBlue,
-                          List<ArenaPayloads.TeamPlayer> players, float fade) {
+                          List<ArenaPayloads.TeamPlayer> players, int maxRows, float fade) {
         int color = isBlue ? HudPalette.BLUE : HudPalette.RED;
         String title = Component.translatable(
                 isBlue ? "upgearsarena.hud.scoreboard.blue" : "upgearsarena.hud.scoreboard.red").getString();
@@ -144,7 +155,9 @@ public final class ResultsScreen extends Screen {
                 HudPalette.alpha(HudPalette.DIM, fade), false);
 
         int rowY = y + 13;
-        for (ArenaPayloads.TeamPlayer player : players) {
+        // Only the rows the panel was sized for are drawn, so a long roster cannot paint past the panel.
+        for (int index = 0; index < Math.min(players.size(), maxRows); index++) {
+            ArenaPayloads.TeamPlayer player = players.get(index);
             graphics.drawString(font, fit(player.name(), width - font.width("000 / 00 / 00") - 6), x, rowY,
                     HudPalette.alpha(HudPalette.TEXT, fade), false);
             String stats = player.kills() + " / " + player.deaths() + " / " + player.assists();
@@ -156,8 +169,9 @@ public final class ResultsScreen extends Screen {
 
     private void drawFooter(GuiGraphics graphics, int x, int y, int panelWidth, int panelHeight, float fade) {
         String hint = Component.translatable("upgearsarena.results.close").getString();
+        // 18 px from the panel bottom: 6 px under the last row, 10 px of padding under an 8 px glyph.
         graphics.drawString(font, hint, x + (panelWidth - font.width(hint)) / 2,
-                y + panelHeight - 12, HudPalette.alpha(HudPalette.DIM, fade), false);
+                y + panelHeight - 18, HudPalette.alpha(HudPalette.DIM, fade), false);
     }
 
     /** "MVP: name - 12 kills", or empty when nobody scored. */

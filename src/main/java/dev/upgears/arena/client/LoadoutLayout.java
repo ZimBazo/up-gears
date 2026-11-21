@@ -23,14 +23,14 @@ public final class LoadoutLayout {
     /** Smallest panel width, regardless of the screen. */
     public static final int MIN_PANEL_WIDTH = 320;
     /** Largest panel width, regardless of the screen. */
-    public static final int MAX_PANEL_WIDTH = 980;
+    public static final int MAX_PANEL_WIDTH = 720;
     /** Smallest panel height, regardless of the screen. */
     public static final int MIN_PANEL_HEIGHT = 240;
     /** Largest panel height, regardless of the screen. */
     public static final int MAX_PANEL_HEIGHT = 640;
 
     /** Height of the header row (title and countdown). */
-    public static final int HEADER_HEIGHT = 26;
+    public static final int HEADER_HEIGHT = 20;
     /** Gap between the header and the tab strip. */
     public static final int HEADER_GAP = 6;
 
@@ -40,6 +40,8 @@ public final class LoadoutLayout {
     public static final int TAB_GAP = 4;
     /** Gap between the tab strip and the top of the card grid. */
     public static final int STRIP_GAP = 8;
+    /** Gap between the bottom of the card grid and the footer row. */
+    public static final int GRID_FOOTER_GAP = 8;
 
     /** Height of the footer row. */
     public static final int FOOTER_HEIGHT = 14;
@@ -133,7 +135,7 @@ public final class LoadoutLayout {
         int innerWidth = Math.max(0, panelWidth - 2 * PANEL_PADDING);
 
         this.header = new Rect(innerX, innerY, innerWidth, HEADER_HEIGHT);
-        // The footer is the last row inside the panel padding; the grid stops where the footer starts.
+        // The footer is the last row inside the panel padding; the grid stops one gap above the footer.
         this.footer = new Rect(innerX, panel.bottom() - PANEL_PADDING - FOOTER_HEIGHT,
                 innerWidth, FOOTER_HEIGHT);
 
@@ -144,7 +146,7 @@ public final class LoadoutLayout {
         this.tabStrip = new Rect(innerX, stripY, innerWidth, stripHeight);
 
         int viewportY = tabStrip.bottom() + STRIP_GAP;
-        int viewportHeight = Math.max(0, footer.y() - viewportY);
+        int viewportHeight = Math.max(0, footer.y() - GRID_FOOTER_GAP - viewportY);
 
         // The scrollbar changes the viewport width, which can change the column count and the card width,
         // which can change whether anything scrolls at all. Decide in one pass: first lay the grid out at

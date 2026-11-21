@@ -127,7 +127,8 @@ public final class LoadoutScreen extends Screen {
         LoadoutLayout.Rect header = layout.header();
         String title = Component.translatable("upgearsarena.loadout.title").getString();
         graphics.pose().pushPose();
-        graphics.pose().translate(header.x(), header.y() + 2.0F, 0.0F);
+        // 8 px of scaled glyph in a 20 px header: 4 px above and 4.8 px below.
+        graphics.pose().translate(header.x(), header.y() + 4.0F, 0.0F);
         graphics.pose().scale(1.4F, 1.4F, 1.0F);
         graphics.drawString(font, title, 0, 0, HudPalette.alpha(HudPalette.TEXT, fade), true);
         graphics.pose().popPose();
@@ -211,7 +212,7 @@ public final class LoadoutScreen extends Screen {
         int textX = rect.x() + pad + iconWidth + 8;
         int textWidth = Math.max(0, rect.right() - pad - textX);
         if (picked) textWidth = Math.max(0, textWidth - 14); // leave room for the tick
-        int nameY = rect.y() + (rect.height() - 22) / 2;
+        int nameY = rect.y() + (rect.height() - 21) / 2 + 1;
         graphics.drawString(font, fit(Component.translatable(item.nameKey()).getString(), textWidth),
                 textX, nameY, HudPalette.alpha(HudPalette.TEXT, fade), false);
         graphics.drawString(font, fit(metaLine(item), textWidth), textX, nameY + 13,
@@ -238,7 +239,7 @@ public final class LoadoutScreen extends Screen {
         LoadoutLayout.Rect footer = layout.footer();
         String hints = Component.translatable(session.selectedId().isEmpty()
                 ? "upgearsarena.loadout.hint" : "upgearsarena.loadout.selected.hint").getString();
-        graphics.drawString(font, fit(hints, footer.width() - 4), footer.x(), footer.y(),
+        graphics.drawString(font, fit(hints, footer.width() - 4), footer.x(), footer.y() + 3,
                 HudPalette.alpha(HudPalette.MUTED, fade), false);
     }
 

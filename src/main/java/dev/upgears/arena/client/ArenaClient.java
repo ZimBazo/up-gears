@@ -36,23 +36,46 @@ public final class ArenaClient {
     private static final int FEED_MARGIN_TOP = 5;
     /** One row must fit a 16x16 item icon, which is why it is taller than a text line. */
     private static final int FEED_ROW_HEIGHT = 18;
+    /** Symmetric plate padding of one kill feed row: 6 px left and 6 px right of the content. */
+    private static final int FEED_PLATE_PADDING = 6;
+    /** Gap between two kill feed segments; wider than a space so wide silhouettes do not merge with names. */
+    private static final int FEED_WORD_GAP = 6;
     /**
      * Height of the pixels the font actually paints for a line: glyphs are an 8 px cell inside the
      * 9 px {@code font.lineHeight}. Centring on lineHeight instead shifts the text 1 px above the
      * icons, which is why icons used to look low next to the names.
      */
     private static final int TEXT_GLYPH_HEIGHT = 8;
-    private static final int SCORE_PANEL_WIDTH = 216;
-    private static final int SCORE_PANEL_HEIGHT = 40;
-    private static final int SCORE_PANEL_TOP = 8;
-    private static final int SCORE_PANEL_PADDING = 8;
-    private static final int SCORE_BLOCK_WIDTH = 70;
+    /**
+     * Score strip geometry. The strip holds one row of content only: two 58 px team blocks pitched about the
+     * centre, a 2 px team bar under each block, and a hairline outline. Every other coordinate in
+     * {@link #renderMatchHudPanel} is derived from these five numbers.
+     */
+    private static final int SCORE_PANEL_WIDTH = 180;
+    private static final int SCORE_PANEL_HEIGHT = 28;
+    private static final int SCORE_PANEL_TOP = 6;
+    private static final int SCORE_PANEL_PADDING = 6;
+    private static final int SCORE_BLOCK_WIDTH = 58;
+    /** One shared type scale for the kill counts and the clock, so the row reads as a single line. */
+    private static final float SCORE_TYPE_SCALE = 1.25F;
+    /** Top of the 8 px glyph box at {@link #SCORE_TYPE_SCALE}: 10 px tall, rows 7..16 of the strip. */
+    private static final int SCORE_TYPE_TOP = 7;
+    /** Team colour bar under each block: rows 20..21, i.e. 5 px above the bottom hairline row 27. */
+    private static final int SCORE_BAR_TOP = 20;
+    private static final int SCORE_BAR_HEIGHT = 2;
+    /** Vertical rules between the blocks: rows 5..19, ending 1 px above the bars. */
+    private static final int SCORE_DIVIDER_TOP = 5;
+    private static final int SCORE_DIVIDER_HEIGHT = 15;
     private static final int SCOREBOARD_MAX_WIDTH = 560;
     private static final int SCOREBOARD_TOP = 44;
     private static final int SCOREBOARD_ROW_HEIGHT = 12;
     private static final int SCOREBOARD_PADDING = 10;
     private static final int SCOREBOARD_HEADER_HEIGHT = 36;
-    private static final int SCOREBOARD_COLUMN_GAP = 1;
+    private static final int SCOREBOARD_COLUMN_GAP = 16;
+    /** Clearance between the scaled HUD strip above and the Tab board or its results banner. */
+    private static final int SCOREBOARD_HUD_GAP = 6;
+    /** Height of the winner banner drawn under the board: 6 px + an 8 px glyph + 6 px. */
+    private static final int BANNER_HEIGHT = 20;
     private static final int WEAPON_ICON_SIZE = 16;
     /** Target height of a wide weapon silhouette; the row stays 18 px tall either way. */
     private static final int TEXTURE_ICON_HEIGHT = 10;
@@ -424,46 +447,47 @@ public final class ArenaClient {
         int center = graphics.guiWidth() / 2;
         int x = center - SCORE_PANEL_WIDTH / 2;
         int y = SCORE_PANEL_TOP;
+        int rightBlockX = x + SCORE_PANEL_WIDTH - SCORE_PANEL_PADDING - SCORE_BLOCK_WIDTH;
         int seconds = Math.max(0, matchHud.secondsRemaining());
         String time = String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
 
-        // Dense fill so the TaCZ ammo counter cannot bleed through the score.
-        HudPanel.panel(graphics, x, y, SCORE_PANEL_WIDTH, SCORE_PANEL_HEIGHT, HudPalette.PANEL,
-                HudPalette.alpha(HudPalette.ACCENT, 0.65F));
+        // Dense fill so the TaCZ ammo counter cannot bleed through the score. Deliberately no corner
+        // brackets: on a 28 px strip the bracket arm reads as a broken border and collides with the bars.
+        HudPanel.fill(graphics, x, y, SCORE_PANEL_WIDTH, SCORE_PANEL_HEIGHT, HudPalette.PANEL);
+        HudPanel.outline(graphics, x, y, SCORE_PANEL_WIDTH, SCORE_PANEL_HEIGHT, HudPalette.HAIRLINE);
 
-        drawTeamScore(graphics, minecraft, x + SCORE_PANEL_PADDING, y + 7, true, matchHud.blueKills());
-        drawTeamScore(graphics, minecraft, x + SCORE_PANEL_WIDTH - SCORE_PANEL_PADDING - SCORE_BLOCK_WIDTH,
-                y + 7, false, matchHud.redKills());
+        drawTeamScore(graphics, minecraft, x + SCORE_PANEL_PADDING, y, true, matchHud.blueKills());
+        drawTeamScore(graphics, minecraft, rightBlockX, y, false, matchHud.redKills());
 
-        int dividerTop = y + 6;
-        int dividerHeight = SCORE_PANEL_HEIGHT - 14;
-        HudPanel.fill(graphics, x + SCORE_PANEL_PADDING + SCORE_BLOCK_WIDTH + 5, dividerTop, 1, dividerHeight,
+        // Both rules sit one padding gap away from their block, so the pair is symmetric about the centre.
+        int dividerTop = y + SCORE_DIVIDER_TOP;
+        HudPanel.fill(graphics, x + SCORE_PANEL_PADDING + SCORE_BLOCK_WIDTH + SCORE_PANEL_PADDING, dividerTop, 1,
+                SCORE_DIVIDER_HEIGHT, HudPalette.SEPARATOR);
+        HudPanel.fill(graphics, rightBlockX - SCORE_PANEL_PADDING, dividerTop, 1, SCORE_DIVIDER_HEIGHT,
                 HudPalette.SEPARATOR);
-        HudPanel.fill(graphics, x + SCORE_PANEL_WIDTH - SCORE_PANEL_PADDING - SCORE_BLOCK_WIDTH - 6, dividerTop,
-                1, dividerHeight, HudPalette.SEPARATOR);
 
         // Under a minute the clock turns amber, under ten seconds it blinks.
         int timerColor = seconds <= 10 ? blinkColor() : seconds <= 30 ? HudPalette.WARN : HudPalette.TEXT;
-        drawScaledCentered(graphics, minecraft.font, time, center, y + 11, 1.35F, timerColor);
+        drawScaledCentered(graphics, minecraft.font, time, x + SCORE_PANEL_WIDTH / 2, y + SCORE_TYPE_TOP,
+                SCORE_TYPE_SCALE, timerColor);
 
-        int barY = y + SCORE_PANEL_HEIGHT - 3;
-        HudPanel.fill(graphics, x + SCORE_PANEL_PADDING, barY, SCORE_BLOCK_WIDTH, 2,
+        int barY = y + SCORE_BAR_TOP;
+        HudPanel.fill(graphics, x + SCORE_PANEL_PADDING, barY, SCORE_BLOCK_WIDTH, SCORE_BAR_HEIGHT,
                 HudPalette.alpha(HudPalette.BLUE, 0.85F));
-        HudPanel.fill(graphics, x + SCORE_PANEL_WIDTH - SCORE_PANEL_PADDING - SCORE_BLOCK_WIDTH, barY,
-                SCORE_BLOCK_WIDTH, 2, HudPalette.alpha(HudPalette.RED, 0.85F));
+        HudPanel.fill(graphics, rightBlockX, barY, SCORE_BLOCK_WIDTH, SCORE_BAR_HEIGHT,
+                HudPalette.alpha(HudPalette.RED, 0.85F));
         HudPanel.resetShaderColor();
     }
 
-    /** One team's block inside the score panel: small label over a large kill count. */
+    /**
+     * One team's block inside the score panel: the kill count centred in its block at the shared type scale.
+     * There is no "Blue"/"Red" label - the coloured number and the coloured bar under it carry the team.
+     */
     private static void drawTeamScore(net.minecraft.client.gui.GuiGraphics graphics, Minecraft minecraft,
-                                      int x, int y, boolean blue, int kills) {
+                                      int blockX, int panelY, boolean blue, int kills) {
         int color = blue ? HudPalette.BLUE : HudPalette.RED;
-        String label = Component.translatable(blue ? "upgearsarena.hud.team.blue" : "upgearsarena.hud.team.red")
-                .getString();
-        graphics.drawString(minecraft.font, label, x + (SCORE_BLOCK_WIDTH - minecraft.font.width(label)) / 2, y,
-                HudPalette.alpha(HudPalette.MUTED, 1.0F), false);
         drawScaledCentered(graphics, minecraft.font, Integer.toString(kills),
-                x + SCORE_BLOCK_WIDTH / 2, y + 11, 1.5F, color);
+                blockX + SCORE_BLOCK_WIDTH / 2, panelY + SCORE_TYPE_TOP, SCORE_TYPE_SCALE, color);
     }
 
     /** Alternate amber/transparent so the last ten seconds read as a warning without a flashing block. */
@@ -548,7 +572,7 @@ public final class ArenaClient {
         WeaponIcon icon = entry.hasWeaponIcon() ? weaponIcon(entry) : WeaponIcon.NONE;
         boolean drawIcon = icon.present();
         int headshotWidth = HEADSHOT_MARKER_WIDTH;
-        int gap = minecraft.font.width(" ");
+        int gap = FEED_WORD_GAP;
         int textY = y + (FEED_ROW_HEIGHT - TEXT_GLYPH_HEIGHT) / 2;
         int total = (segments.size() - 1) * gap;
         if (entry.headshot()) total += headshotWidth + gap;
@@ -556,11 +580,12 @@ public final class ArenaClient {
             total += segment.kind() == KillFeedState.SegmentKind.WEAPON && drawIcon
                     ? icon.width() : minecraft.font.width(feedLabel(segment, drawIcon));
         }
-        int x = right - total;
+        // The plate is padded symmetrically, so its right edge lands exactly on the configured margin.
+        int x = right - FEED_PLATE_PADDING - total;
         // A translucent plate keeps the line readable over bright terrain, with a 2px bar in the
         // killer's team colour as the fastest read of who got the kill.
-        int plateX = x - 5;
-        int plateWidth = right - plateX + 3;
+        int plateX = x - FEED_PLATE_PADDING;
+        int plateWidth = total + 2 * FEED_PLATE_PADDING;
         HudPanel.fill(graphics, plateX, y + 1, plateWidth, FEED_ROW_HEIGHT - 2,
                 HudPalette.alpha(HudPalette.PANEL, alpha * 0.82F));
         HudPanel.accentBar(graphics, plateX, y + 1, FEED_ROW_HEIGHT - 2, 2,
@@ -819,29 +844,35 @@ public final class ArenaClient {
         int width = Math.min(SCOREBOARD_MAX_WIDTH, guiWidth - 32);
         int columnWidth = (width - 2 * SCOREBOARD_PADDING - SCOREBOARD_COLUMN_GAP) / 2;
         int left = (guiWidth - width) / 2;
-        int top = SCOREBOARD_TOP;
+        // The score strip above is scaled about the top centre, so the board must clear it at every HUD
+        // scale; a fixed offset would be covered by the strip at scale 2.0.
+        int top = Math.max(SCOREBOARD_TOP, HudScale.height(dev.upgears.arena.ArenaClientConfig.hudScale(),
+                SCORE_PANEL_TOP + SCORE_PANEL_HEIGHT) + SCOREBOARD_HUD_GAP);
         int rows = Math.max(1, Math.max(scoreboard.blue().size(), scoreboard.red().size()));
         int height = Math.min(SCOREBOARD_HEADER_HEIGHT + rows * SCOREBOARD_ROW_HEIGHT + SCOREBOARD_PADDING - 2,
                 graphics.guiHeight() - top - 16);
+        // On a short screen the panel height is clamped, so only the rows that actually fit are drawn.
+        int visibleRows = Math.max(1,
+                (height - SCOREBOARD_HEADER_HEIGHT) / SCOREBOARD_ROW_HEIGHT);
 
         HudPanel.panel(graphics, left, top, width, height, HudPalette.PANEL,
                 HudPalette.alpha(HudPalette.ACCENT, 0.55F));
 
         int blueX = left + SCOREBOARD_PADDING;
         int redX = left + width - SCOREBOARD_PADDING - columnWidth;
-        renderTeamColumn(graphics, minecraft, true, scoreboard.blue(), blueX, top + 8, columnWidth);
-        renderTeamColumn(graphics, minecraft, false, scoreboard.red(), redX, top + 8, columnWidth);
+        renderTeamColumn(graphics, minecraft, true, scoreboard.blue(), blueX, top + 8, columnWidth, visibleRows);
+        renderTeamColumn(graphics, minecraft, false, scoreboard.red(), redX, top + 8, columnWidth, visibleRows);
 
         HudPanel.fill(graphics, left + width / 2, top + 8, 1, height - 16, HudPalette.SEPARATOR);
 
-        if (scoreboard.resultsVisible()) renderResultsBanner(graphics, minecraft, left, top, width);
+        if (scoreboard.resultsVisible()) renderResultsBanner(graphics, minecraft, left, top, height, width);
         HudPanel.resetShaderColor();
     }
 
     /** Team title, column headers and the player rows; the local player is highlighted. */
     private static void renderTeamColumn(net.minecraft.client.gui.GuiGraphics graphics, Minecraft minecraft,
                                          boolean blue, List<ArenaPayloads.TeamPlayer> players, int x, int y,
-                                         int width) {
+                                         int width, int visibleRows) {
         int color = blue ? HudPalette.BLUE : HudPalette.RED;
         String title = Component.translatable(
                 blue ? "upgearsarena.hud.scoreboard.blue" : "upgearsarena.hud.scoreboard.red").getString();
@@ -854,18 +885,21 @@ public final class ArenaClient {
         graphics.drawString(minecraft.font, playersHeader, x, headerY, HudPalette.DIM, false);
         graphics.drawString(minecraft.font, statsHeader, x + width - minecraft.font.width(statsHeader), headerY,
                 HudPalette.DIM, false);
-        HudPanel.separator(graphics, x, headerY + 10, width, HudPalette.SEPARATOR);
+        // 3 px under the header glyph and 4 px above the first row: the rows used to sit 4 px too high.
+        HudPanel.separator(graphics, x, headerY + 12, width, HudPalette.SEPARATOR);
 
-        int rowY = headerY + 14;
+        int rowY = headerY + 18;
         boolean alternate = false;
-        for (ArenaPayloads.TeamPlayer player : players) {
+        for (int index = 0; index < Math.min(players.size(), visibleRows); index++) {
+            ArenaPayloads.TeamPlayer player = players.get(index);
             boolean local = minecraft.player != null && minecraft.player.getUUID().equals(player.id());
+            // 4 px on both sides of the column, and 3 px between the accent bar and the name.
             if (local) {
-                HudPanel.fill(graphics, x - 3, rowY - 2, width + 4, SCOREBOARD_ROW_HEIGHT,
+                HudPanel.fill(graphics, x - 4, rowY - 2, width + 8, SCOREBOARD_ROW_HEIGHT,
                         HudPalette.SELF_ROW);
-                HudPanel.accentBar(graphics, x - 3, rowY - 2, SCOREBOARD_ROW_HEIGHT, 2, color);
+                HudPanel.accentBar(graphics, x - 4, rowY - 2, SCOREBOARD_ROW_HEIGHT, 2, color);
             } else if (alternate) {
-                HudPanel.fill(graphics, x - 3, rowY - 2, width + 4, SCOREBOARD_ROW_HEIGHT,
+                HudPanel.fill(graphics, x - 4, rowY - 2, width + 8, SCOREBOARD_ROW_HEIGHT,
                         HudPalette.alpha(0xFFFFFF, 0.035F));
             }
             graphics.drawString(minecraft.font, player.name(), x, rowY, color, true);
@@ -877,9 +911,9 @@ public final class ArenaClient {
         }
     }
 
-    /** Winner banner sitting just above the scoreboard once the round is over. */
+    /** Winner banner sitting just below the scoreboard once the round is over (it used to cover the score). */
     private static void renderResultsBanner(net.minecraft.client.gui.GuiGraphics graphics, Minecraft minecraft,
-                                            int left, int top, int width) {
+                                            int left, int top, int boardHeight, int width) {
         boolean draw = matchHud.blueKills() == matchHud.redKills();
         String key = draw ? "upgearsarena.hud.results.draw"
                 : matchHud.blueKills() > matchHud.redKills() ? "upgearsarena.hud.results.blue"
@@ -889,10 +923,11 @@ public final class ArenaClient {
         String text = Component.translatable(key).getString();
         int bannerWidth = Math.min(width, minecraft.font.width(text) + 32);
         int x = left + (width - bannerWidth) / 2;
-        int y = top - 28;
-        HudPanel.panel(graphics, x, y, bannerWidth, 20, HudPalette.PANEL, HudPalette.alpha(accent, 0.8F));
-        graphics.drawString(minecraft.font, text, x + (bannerWidth - minecraft.font.width(text)) / 2, y + 6,
-                accent, true);
+        int y = top + boardHeight + SCOREBOARD_HUD_GAP;
+        HudPanel.panel(graphics, x, y, bannerWidth, BANNER_HEIGHT, HudPalette.PANEL, HudPalette.alpha(accent, 0.8F));
+        // 6 px above and 6 px below the 8 px glyph box.
+        graphics.drawString(minecraft.font, text, x + (bannerWidth - minecraft.font.width(text)) / 2,
+                y + (BANNER_HEIGHT - TEXT_GLYPH_HEIGHT) / 2, accent, true);
     }
 
     private ArenaClient() { throw new IllegalStateException("Client mod entrypoint"); }
