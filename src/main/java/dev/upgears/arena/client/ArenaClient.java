@@ -863,8 +863,9 @@ public final class ArenaClient {
                     width);
         }
 
-        HudPanel.panel(graphics, left, top, width, height, HudPalette.PANEL,
-                HudPalette.alpha(HudPalette.ACCENT, 0.55F));
+        // Plain fill: the board is a HUD table, so it carries no outline and no corner brackets. The dense
+        // fill alone separates it from the world, and the internal rules do the structural work.
+        HudPanel.fill(graphics, left, top, width, height, HudPalette.PANEL);
 
         int blueX = left + SCOREBOARD_PADDING;
         int redX = left + width - SCOREBOARD_PADDING - columnWidth;
